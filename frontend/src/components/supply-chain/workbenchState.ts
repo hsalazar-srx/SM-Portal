@@ -12,7 +12,10 @@ export type SortKey =
 
 /** Melbourne. Johor Bahru (L) follows once the module is proven. */
 export const DEFAULT_DIVISION = 'D';
-const DEFAULT_PAGE_SIZE = 50;
+/** Lines a page can show. 100 is the most the server returns. */
+export const PAGE_SIZES = [50, 100] as const;
+const DEFAULT_PAGE_SIZE = PAGE_SIZES[0];
+export const MAX_PAGE_SIZE = PAGE_SIZES[PAGE_SIZES.length - 1];
 const DEFAULT_SORT: SortKey = 'moStartDate';
 
 /** Everything that decides which lines are listed and in what order. Pure data: the page just renders it. */
@@ -56,6 +59,12 @@ export function setFilter(state: WorkbenchState, patch: Partial<WorkbenchFilters
 /** A new column sorts ascending; the same column again flips the direction. */
 export function sortBy(state: WorkbenchState, key: SortKey): WorkbenchState {
   return { ...state, sort: key, descending: state.sort === key ? !state.descending : false, page: 1 };
+}
+
+/** A different page size goes back to page 1: page 3 of 50 is not page 3 of 100. A size not on offer changes nothing. */
+export function setPageSize(state: WorkbenchState, pageSize: number): WorkbenchState {
+  const offered = (PAGE_SIZES as readonly number[]).includes(pageSize);
+  return !offered || pageSize === state.pageSize ? state : { ...state, pageSize, page: 1 };
 }
 
 export function goToPage(state: WorkbenchState, page: number): WorkbenchState {

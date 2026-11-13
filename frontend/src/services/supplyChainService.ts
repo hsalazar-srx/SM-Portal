@@ -152,12 +152,25 @@ export interface Category {
 }
 
 /**
+ * The server refused or failed a request. The message is for the person; `status` and `retryAfter` (seconds, if the
+ * server asked for a wait) let a caller tell "busy, try again" (503) from "no" (400, 403, 404) without reading text.
+ */
+export class SupplyChainError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfter: number | null) {
+    super(message);
+    this.name = 'SupplyChainError';
+  }
+}
+
+/**
  * A message for the person. Reporting-Service explains its own refusals as { code, message }; the portal's own faults
  * (and a wrong key, a timeout) come as { error }. Either reads well; anything else falls back to the HTTP status.
  */
-async function errorFrom(res: Response): Promise<Error> {
+async function errorFrom(res: Response): Promise<SupplyChainError> {
   const body = await res.json().catch(() => ({}));
-  return new Error(body.error ?? body.message ?? `HTTP ${res.status}: ${res.statusText}`);
+  const wait = Number(res.headers.get('Retry-After'));
+  return new SupplyChainError(
+    body.error ?? body.message ?? `HTTP ${res.status}: ${res.statusText}`, res.status, wait > 0 ? wait : null);
 }
 
 /**
@@ -188,8 +201,8 @@ class SupplyChainService {
   }
 
   /** One page of lines. `params` are the query-string values the portal accepts (see workbenchState.toRowsParams). */
-  getRows(params: Record<string, string>): Promise<RowsPage> {
-    return this.get('rows', params);
+  getRows(params: Record<string, string>, signal?: AbortSignal): Promise<RowsPage> {
+    return this.get('rows', params, signal);
   }
 
   /** The card counts and backlog per buyer. */
@@ -202,10 +215,10 @@ class SupplyChainService {
     return this.get('categories');
   }
 
-  private async get<T>(resource: string, params: Record<string, string> = {}): Promise<T> {
+  private async get<T>(resource: string, params: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
     const query = new URLSearchParams(params).toString();
     const url = `${API_BASE}/supply-chain/${resource}${query ? `?${query}` : ''}`;
-    const res = await fetch(url, { method: 'GET', credentials: 'include' });
+    const res = await fetch(url, { method: 'GET', credentials: 'include', signal });
     if (!res.ok) throw await errorFrom(res);
     return res.json();
   }

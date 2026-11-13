@@ -32,3 +32,24 @@ export function exportInvoicesToExcel(
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Invoice Extract');
   XLSX.writeFile(workbook, `invoice-extract-${fromDate}-${toDate}.xlsx`);
 }
+
+/**
+ * Write already-shaped rows (one object per row, the keys being the column headings) to a one-sheet workbook and
+ * trigger a browser download. Column widths fit the headings and the first rows, up to a limit, so the file opens
+ * readable. Numbers stay numbers.
+ */
+export function exportRowsToExcel(
+  rows: Record<string, string | number>[],
+  sheetName: string,
+  fileName: string
+): void {
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const headings = rows.length > 0 ? Object.keys(rows[0]) : [];
+  worksheet['!cols'] = headings.map(h => ({
+    wch: Math.min(50, Math.max(h.length + 2, ...rows.slice(0, 200).map(r => String(r[h] ?? '').length + 2))),
+  }));
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  XLSX.writeFile(workbook, fileName);
+}

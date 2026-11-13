@@ -10,7 +10,15 @@ import EntryCell from './EntryCell';
 import {
   DASH, buyStatusVariant, dateText, etaText, formatNumber, okNgDisplay, poStatusText, updatedText,
 } from './rowFormat';
-import { pageCount, pageRange, type SortKey } from './workbenchState';
+import { pageSelection, type Selection } from './selection';
+import { PAGE_SIZES, pageCount, pageRange, type SortKey } from './workbenchState';
+
+/** Ticking lines for a bulk edit. Left out for a role that cannot bulk edit: then there is no tick column. */
+export interface BulkTicks {
+  selection: Selection;
+  onToggleLine: (lineKey: string) => void;
+  onTogglePage: () => void;
+}
 
 /** What the table needs to let the person change a line: which fields, and what to do when one is saved. */
 export interface EntryEditing {
@@ -98,10 +106,11 @@ const COLUMNS: readonly Column[] = [
  * rows stay (dimmed) so the table does not jump.
  */
 export default function WorkbenchTable({
-  rows, total, page, pageSize, sort, descending, loading, editing, onSort, onPage,
+  rows, total, page, pageSize, sort, descending, loading, editing, bulk, onSort, onPage, onPageSize,
 }: {
   rows: WorkbenchRow[];
   editing: EntryEditing;
+  bulk?: BulkTicks;
   total: number;
   page: number;
   pageSize: number;
@@ -110,9 +119,11 @@ export default function WorkbenchTable({
   loading: boolean;
   onSort: (key: SortKey) => void;
   onPage: (page: number) => void;
+  onPageSize: (pageSize: number) => void;
 }) {
   const pages = pageCount(total, pageSize);
   const { from, to } = pageRange(page, pageSize, total);
+  const ticked = bulk ? pageSelection(rows, bulk.selection) : 'none';
 
   return (
     <div className="space-y-sm">
@@ -121,6 +132,18 @@ export default function WorkbenchTable({
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-surface border-b border-outline">
             <tr>
+              {bulk && (
+                <th scope="col" className="w-8 px-md py-sm">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all lines on this page"
+                    checked={ticked === 'all'}
+                    ref={el => { if (el) el.indeterminate = ticked === 'some'; }}
+                    disabled={editing.locked}
+                    onChange={bulk.onTogglePage}
+                  />
+                </th>
+              )}
               {COLUMNS.map(col => {
                 const sortKey = col.sort;
                 const direction = sortKey && sortKey === sort ? (descending ? 'descending' : 'ascending') : undefined;
@@ -147,7 +170,20 @@ export default function WorkbenchTable({
           </thead>
           <tbody>
             {rows.map(row => (
-              <tr key={row.lineKey} className={cn('border-b border-outline hover:bg-surface transition-colors duration-normal', row.closedDate && 'opacity-70')}>
+              <tr key={row.lineKey}
+                className={cn('border-b border-outline hover:bg-surface transition-colors duration-normal',
+                  row.closedDate && 'opacity-70', bulk?.selection.has(row.lineKey) && 'bg-primary-50')}>
+                {bulk && (
+                  <td className="px-md py-sm align-top">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select MO ${row.moOrder}, ${row.item}`}
+                      checked={bulk.selection.has(row.lineKey)}
+                      disabled={editing.locked}
+                      onChange={() => bulk.onToggleLine(row.lineKey)}
+                    />
+                  </td>
+                )}
                 {COLUMNS.map(col => (
                   <td key={col.id} className={cn('px-md py-sm align-top', col.align === 'right' && 'text-right')}>
                     {col.render(row, editing)}
@@ -164,6 +200,17 @@ export default function WorkbenchTable({
           {total === 0 ? 'No lines' : `Showing ${formatNumber(from)} to ${formatNumber(to)} of ${formatNumber(total)}`}
         </Caption>
         <div className="flex items-center gap-sm">
+          <label className="flex items-center gap-xs text-xs text-text-weak">
+            Lines per page
+            <select
+              className="rounded-md border border-outline bg-bg px-sm py-xs text-sm"
+              value={pageSize}
+              disabled={loading}
+              onChange={e => onPageSize(Number(e.target.value))}
+            >
+              {PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
           <Button variant="secondary" size="sm" disabled={page <= 1 || loading} onClick={() => onPage(page - 1)}>Previous</Button>
           <Caption>Page {page} of {formatNumber(pages)}</Caption>
           <Button variant="secondary" size="sm" disabled={page >= pages || loading} onClick={() => onPage(page + 1)}>Next</Button>

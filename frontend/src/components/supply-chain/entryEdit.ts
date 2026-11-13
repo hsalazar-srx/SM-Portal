@@ -81,14 +81,21 @@ export type CellStatus =
   | { kind: 'failed'; message: string; retry?: EntryRequest }
   | { kind: 'conflict'; field: EntryField; message: string; theirs: LineEntry; mine: EntryRequest };
 
-const NETWORK_MESSAGE = 'Could not reach the server, so this was not saved. Check your connection and try again.';
+/** fetch throws a TypeError when it cannot reach the server at all. */
+export function isNetworkError(error: unknown): error is TypeError {
+  return error instanceof TypeError;
+}
+
+// The request may have reached the server before the connection dropped, so "not saved" would be a guess.
+const NETWORK_MESSAGE =
+  'Could not reach the server, so this may not have been saved. Check your connection, then reload to see where it stands.';
 
 /**
  * A failed save other than a conflict. The server's own words are kept; a browser's "Failed to fetch" is not shown.
  * `retry` is the request that failed; there is none when the text was refused before anything was sent.
  */
 export function failureStatus(error: unknown, retry?: EntryRequest): Extract<CellStatus, { kind: 'failed' }> {
-  const message = error instanceof TypeError ? NETWORK_MESSAGE
+  const message = isNetworkError(error) ? NETWORK_MESSAGE
     : error instanceof Error && error.message ? error.message
     : 'The change could not be saved. Please try again.';
   return retry ? { kind: 'failed', message, retry } : { kind: 'failed', message };

@@ -5,6 +5,7 @@ import {
   editableFields,
   failureStatus,
   fieldLabel,
+  isNetworkError,
   MAX_TEXT_LENGTH,
   retryAgainstTheirs,
   sameText,
@@ -103,16 +104,28 @@ describe('buildEntryRequest', () => {
   });
 });
 
+describe('isNetworkError', () => {
+  it('is true for what fetch throws when it cannot reach the server, and false for anything else', () => {
+    expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNetworkError(new Error('busy'))).toBe(false);
+    expect(isNetworkError('boom')).toBe(false);
+  });
+});
+
 describe('failureStatus', () => {
   it('keeps the server\'s explanation for a failed save', () => {
     expect(failureStatus(new Error('\'Foo\' is not on the Category menu.')))
       .toEqual({ kind: 'failed', message: '\'Foo\' is not on the Category menu.' });
   });
 
-  it('says the change was not saved when the network failed, rather than showing a browser message', () => {
+  it('says the save may not have gone through when the network failed, rather than showing a browser message', () => {
+    // The request may have reached the server before the connection dropped, so "not saved" would be a guess.
     const status = failureStatus(new TypeError('Failed to fetch'));
 
-    expect(status).toEqual({ kind: 'failed', message: 'Could not reach the server, so this was not saved. Check your connection and try again.' });
+    expect(status).toEqual({
+      kind: 'failed',
+      message: 'Could not reach the server, so this may not have been saved. Check your connection, then reload to see where it stands.',
+    });
   });
 
   it('copes with something that is not an Error', () => {

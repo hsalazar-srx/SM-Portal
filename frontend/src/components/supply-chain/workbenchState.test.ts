@@ -4,9 +4,12 @@ import {
   goToPage,
   hasActiveFilters,
   initialState,
+  MAX_PAGE_SIZE,
+  PAGE_SIZES,
   pageCount,
   pageRange,
   setFilter,
+  setPageSize,
   sortBy,
   toggleCard,
   toRowsParams,
@@ -95,6 +98,35 @@ describe('sortBy', () => {
 
   it('goes back to the first page', () => {
     expect(sortBy(goToPage(initialState(), 5), 'buyer').page).toBe(1);
+  });
+});
+
+describe('setPageSize', () => {
+  it('offers 50 and 100 lines a page, 100 being the most the server returns', () => {
+    expect(PAGE_SIZES).toEqual([50, 100]);
+    expect(MAX_PAGE_SIZE).toBe(100);
+  });
+
+  it('changes the page size and goes back to the first page, because page 3 of 50 is not page 3 of 100', () => {
+    const s = setPageSize(goToPage(initialState(), 3), 100);
+
+    expect(s.pageSize).toBe(100);
+    expect(s.page).toBe(1);
+  });
+
+  it('returns the same state when the size is already that, or is not one on offer', () => {
+    const s = initialState();
+
+    expect(setPageSize(s, 50)).toBe(s);
+    expect(setPageSize(s, 7)).toBe(s);
+    expect(setPageSize(s, 1000)).toBe(s);
+  });
+
+  it('is asked for in the query, and kept when the filters are cleared', () => {
+    const s = setPageSize(initialState(), 100);
+
+    expect(toRowsParams(s)).toMatchObject({ pageSize: '100' });
+    expect(clearFilters(toggleCard(s, 'ng')).pageSize).toBe(100);
   });
 });
 

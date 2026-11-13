@@ -9,19 +9,29 @@ import { Caption } from '@/components/ui/typography';
 import supplyChainService, {
   type Category, type EntryField, type LineEntry, type RowsPage, type Summary, type SupplyChainRole,
 } from '@/services/supplyChainService';
+import BulkBar from './BulkBar';
+import { bulkFields } from './bulkEdit';
+import DownloadButton from './DownloadButton';
 import { editableFields, withEntry } from './entryEdit';
+import { selectedRows, toggleLine, togglePage, type Selection } from './selection';
 import WorkbenchCards from './WorkbenchCards';
 import WorkbenchFilterBar from './WorkbenchFilterBar';
 import WorkbenchTable from './WorkbenchTable';
 import {
-  DEFAULT_DIVISION, clearFilters, goToPage, initialState, setFilter, sortBy, toggleCard, toRowsParams,
+  DEFAULT_DIVISION, clearFilters, goToPage, initialState, setFilter, setPageSize, sortBy, toggleCard, toRowsParams,
   type WorkbenchState,
 } from './workbenchState';
 
+/** A fieldset with its browser styling removed, used only for its "disabled" (see the bulk edit lock below). */
+const LOCKABLE = 'm-0 min-w-0 space-y-md border-0 p-0';
+
 /**
  * The Workbench list: cards that filter, a filter row, and the lines with their live MOVEX fields. The person's
- * role decides which cells are editable. Reporting-Service decides which lines the person may see and change, so
- * nothing here narrows by role except hiding a buyer filter a buyer has no use for.
+ * role decides which cells are editable and whether lines can be ticked for a bulk edit. Reporting-Service decides
+ * which lines the person may see and change, so nothing here narrows by role except hiding a buyer filter a buyer
+ * has no use for.
+ *
+ * Ticked lines belong to the list on screen: any change to the cards, filters, sort or paging unticks them.
  *
  * The lines and the summary load separately, so the table appears without waiting for the (slower) summary. A newer
  * request always wins over an older one still in flight. "Refresh from MOVEX" asks for a fresh read instead of the
@@ -36,6 +46,8 @@ export default function WorkbenchTab({ role }: { role: SupplyChainRole }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [selection, setSelection] = useState<Selection>(() => new Set());
+  const [bulkRunning, setBulkRunning] = useState(false);
   const latestRows = useRef(0);
 
   const fetchRows = useCallback(async (s: WorkbenchState, refresh: boolean) => {
@@ -71,11 +83,26 @@ export default function WorkbenchTab({ role }: { role: SupplyChainRole }) {
     supplyChainService.getCategories().then(setCategories).catch(() => setCategories([]));
   }, []);
 
-  // A saved change is shown straight away without reloading the page. The summary is read again because "Not
-  // updated" depends on it; the server keeps the slow MOVEX read for a minute, so this is cheap.
-  const entrySaved = useCallback((lineKey: string, field: EntryField, entry: LineEntry) => {
+  // A different list is a different selection. (Nothing ticked stays the same Set, so no extra render.)
+  const clearSelection = useCallback(() => setSelection(s => (s.size ? new Set() : s)), []);
+  useEffect(() => { clearSelection(); }, [state, clearSelection]);
+
+  // A saved change is shown straight away without reloading the page.
+  const showSaved = useCallback((lineKey: string, field: EntryField, entry: LineEntry) => {
     setLoaded(l => (l && { ...l, page: { ...l.page, rows: withEntry(l.page.rows, lineKey, field, entry) } }));
+  }, []);
+
+  // The summary is read again after a save because "Not updated" depends on it; the server keeps the slow MOVEX read
+  // for a minute, so this is cheap. A bulk edit reads it once at the end, not after every line.
+  const entrySaved = useCallback((lineKey: string, field: EntryField, entry: LineEntry) => {
+    showSaved(lineKey, field, entry);
     void fetchSummary(false);
+  }, [showSaved, fetchSummary]);
+
+  // A bulk edit shows each line as it is saved, and reads the summary once when it ends.
+  const bulkRunningChanged = useCallback((running: boolean) => {
+    setBulkRunning(running);
+    if (!running) void fetchSummary(false);
   }, [fetchSummary]);
 
   async function refresh() {
@@ -90,38 +117,46 @@ export default function WorkbenchTab({ role }: { role: SupplyChainRole }) {
     : [...new Set((summary?.backlog ?? []).map(b => b.buyer))].sort();
 
   const data = loaded?.page ?? null;
+  const canBulk = bulkFields(role).length > 0;
+  const ticked = data ? selectedRows(data.rows, selection) : [];
   const updatedLabel = loaded
     ? `Updated ${loaded.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}. `
     : '';
 
   return (
     <div className="space-y-md">
-      <WorkbenchCards
-        summary={summary}
-        active={state.card}
-        onToggle={card => setState(s => toggleCard(s, card))}
-        onShowAll={() => setState(s => (s.card ? toggleCard(s, s.card) : s))}
-      />
+      {/* While a bulk edit runs, nothing may change the list under it: a disabled fieldset disables every control in it. */}
+      <fieldset disabled={bulkRunning} className={LOCKABLE}>
+        <WorkbenchCards
+          summary={summary}
+          active={state.card}
+          onToggle={card => setState(s => toggleCard(s, card))}
+          onShowAll={() => setState(s => (s.card ? toggleCard(s, s.card) : s))}
+        />
 
-      <Card>
-        <CardBody>
-          <WorkbenchFilterBar
-            state={state}
-            buyers={buyers}
-            categories={categories}
-            onChange={patch => setState(s => setFilter(s, patch))}
-            onClear={() => setState(s => clearFilters(s))}
-          />
-        </CardBody>
-      </Card>
+        <Card>
+          <CardBody>
+            <WorkbenchFilterBar
+              state={state}
+              buyers={buyers}
+              categories={categories}
+              onChange={patch => setState(s => setFilter(s, patch))}
+              onClear={() => setState(s => clearFilters(s))}
+            />
+          </CardBody>
+        </Card>
+      </fieldset>
 
       <div className="flex flex-wrap items-center justify-between gap-sm">
         <Caption>
           {updatedLabel}PO status, ETA and OK/NG are read from MOVEX and kept for up to a minute.
         </Caption>
-        <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing || loading}>
-          {refreshing ? 'Refreshing…' : 'Refresh from MOVEX'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-sm">
+          <DownloadButton state={state} disabled={loading || bulkRunning || !data || data.rows.length === 0} />
+          <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing || loading || bulkRunning}>
+            {refreshing ? 'Refreshing…' : 'Refresh from MOVEX'}
+          </Button>
+        </div>
       </div>
 
       {data && !data.liveAvailable && (
@@ -151,19 +186,43 @@ export default function WorkbenchTab({ role }: { role: SupplyChainRole }) {
         </Alert>
       )}
 
-      {data && data.rows.length > 0 && (
-        <WorkbenchTable
-          rows={data.rows}
-          total={data.total}
-          page={data.page}
-          pageSize={data.pageSize}
-          sort={state.sort}
-          descending={state.descending}
-          loading={loading}
-          editing={{ fields: editableFields(role), division: state.division, categories, locked: loading, onSaved: entrySaved }}
-          onSort={key => setState(s => sortBy(s, key))}
-          onPage={page => setState(s => goToPage(s, page))}
+      {canBulk && ticked.length > 0 && (
+        <BulkBar
+          role={role}
+          selected={ticked}
+          division={state.division}
+          categories={categories}
+          busy={loading}
+          onLineEntry={showSaved}
+          onRunningChange={bulkRunningChanged}
+          onClearSelection={clearSelection}
         />
+      )}
+
+      {data && data.rows.length > 0 && (
+        <fieldset disabled={bulkRunning} className={LOCKABLE}>
+          <WorkbenchTable
+            rows={data.rows}
+            total={data.total}
+            page={data.page}
+            pageSize={data.pageSize}
+            sort={state.sort}
+            descending={state.descending}
+            loading={loading}
+            editing={{
+              fields: editableFields(role), division: state.division, categories,
+              locked: loading || bulkRunning, onSaved: entrySaved,
+            }}
+            bulk={canBulk ? {
+              selection,
+              onToggleLine: lineKey => setSelection(s => toggleLine(s, lineKey)),
+              onTogglePage: () => setSelection(s => togglePage(data.rows, s)),
+            } : undefined}
+            onSort={key => setState(s => sortBy(s, key))}
+            onPage={page => setState(s => goToPage(s, page))}
+            onPageSize={size => setState(s => setPageSize(s, size))}
+          />
+        </fieldset>
       )}
     </div>
   );

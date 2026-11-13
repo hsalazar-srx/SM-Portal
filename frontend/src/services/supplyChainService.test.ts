@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import supplyChainService, { EntryConflictError } from './supplyChainService';
+import supplyChainService, { EntryConflictError, SupplyChainError } from './supplyChainService';
 
 // The portal's own endpoint (SupplyChainController). The role comes from the person's AD groups on the server,
 // so the browser only ever reads it: it must be treated as untrusted input and checked before it is used.
@@ -92,6 +92,16 @@ describe('supplyChainService.getRows', () => {
     expect(parsed.searchParams.get('page')).toBe('2');
     expect(parsed.searchParams.get('search')).toBe('R&D 50%');   // encoded and decoded intact
     expect(init.credentials).toBe('include');
+  });
+
+  it('can be cancelled: the signal goes to the request', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, PAGE)));
+    const controller = new AbortController();
+
+    await supplyChainService.getRows({ division: 'D' }, controller.signal);
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.signal).toBe(controller.signal);
   });
 
   it('returns the page as the portal sent it', async () => {
@@ -238,6 +248,25 @@ describe('supplyChainService.saveEntry', () => {
 
     expect(error).not.toBeInstanceOf(EntryConflictError);
     expect((error as Error).message).toContain(text);
+  });
+
+  it('says which HTTP status refused it, and how long the server asked to wait, so a caller can tell "busy" from "no"', async () => {
+    stubFetch(() => Promise.resolve(new Response(JSON.stringify({ code: 'STORE_BUSY', message: 'The Workbench is busy.' }), {
+      status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '3' },
+    })));
+
+    const error = await supplyChainService.saveEntry(REQUEST).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SupplyChainError);
+    expect(error).toMatchObject({ message: 'The Workbench is busy.', status: 503, retryAfter: 3 });
+  });
+
+  it('has no wait to report when the server did not ask for one', async () => {
+    stubFetch(() => Promise.resolve(json(400, { code: 'X', message: 'no' })));
+
+    const error = await supplyChainService.saveEntry(REQUEST).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ status: 400, retryAfter: null });
   });
 
   it('lets a network failure through, so the cell can say the change was not saved', async () => {

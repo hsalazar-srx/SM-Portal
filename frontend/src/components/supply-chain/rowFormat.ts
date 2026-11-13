@@ -55,6 +55,11 @@ export function formatNumber(value: number | null | undefined): string {
   return value == null ? DASH : numberFormat.format(value);
 }
 
+/** "1 line", "2 lines", "1,234 lines". */
+export function lineCount(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? 'line' : 'lines'}`;
+}
+
 /** Dates arrive as ISO yyyy-mm-dd and are shown that way (unambiguous in a table). */
 export function dateText(date: string | null): string {
   return date ?? DASH;

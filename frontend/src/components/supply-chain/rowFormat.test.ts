@@ -4,6 +4,7 @@ import {
   dateText,
   etaText,
   formatNumber,
+  lineCount,
   okNgDisplay,
   poStatusText,
   updatedText,
@@ -95,6 +96,15 @@ describe('dateText', () => {
   it('shows an ISO date as it is, and a dash for none', () => {
     expect(dateText('2026-11-27')).toBe('2026-11-27');
     expect(dateText(null)).toBe('—');
+  });
+});
+
+describe('lineCount', () => {
+  it('says how many lines, singular for one, with thousands separators', () => {
+    expect(lineCount(0)).toBe('0 lines');
+    expect(lineCount(1)).toBe('1 line');
+    expect(lineCount(2)).toBe('2 lines');
+    expect(lineCount(1234)).toBe('1,234 lines');
   });
 });
 
