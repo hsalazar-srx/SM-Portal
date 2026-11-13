@@ -220,6 +220,43 @@ public class SupplyChainControllerTests
         Assert.Equal("2", controller.Response.Headers["Retry-After"].ToString());
     }
 
+    [Fact]
+    public async Task Rows_TooManyRequests_Is429_WithRetryAfter_AndTheServersOwnWords()
+    {
+        // The person used up their budget (e.g. a big Excel download). That is an answer written for them, with a wait,
+        // not a fault: showing it as "temporarily unavailable" hides what to do and when.
+        var handler = new FakeHandler(_ =>
+        {
+            var r = Json((HttpStatusCode)429, """{"code":"RATE_LIMIT_EXCEEDED","message":"Too many requests. Please retry after 42 seconds."}""");
+            r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(42));
+            return r;
+        });
+        var controller = Controller(handler, Manager());
+
+        var (status, body) = Outcome(await controller.Rows());
+
+        Assert.Equal(429, status);
+        Assert.Equal("42", controller.Response.Headers["Retry-After"].ToString());
+        Assert.Contains("retry after 42 seconds", body);
+    }
+
+    [Fact]
+    public async Task PatchEntry_TooManyRequests_Is429_WithRetryAfter()
+    {
+        var handler = new FakeHandler(_ =>
+        {
+            var r = Json((HttpStatusCode)429, """{"code":"RATE_LIMIT_EXCEEDED","message":"Too many requests."}""");
+            r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(5));
+            return r;
+        });
+        var controller = Controller(handler, Manager());
+
+        var (status, _) = Outcome(await controller.PatchEntry(Parse(EditBody)));
+
+        Assert.Equal(429, status);
+        Assert.Equal("5", controller.Response.Headers["Retry-After"].ToString());
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]        // the portal's API key is wrong: a configuration fault, not the user's
     [InlineData(HttpStatusCode.InternalServerError)]
