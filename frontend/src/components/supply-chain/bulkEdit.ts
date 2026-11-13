@@ -1,9 +1,9 @@
 // src/components/supply-chain/bulkEdit.ts
 // Uses skill: architecture/ui-ux-best-practices
-import {
-  SupplyChainError, type EntryField, type EntryRequest, type LineEntry, type SavedEntry, type SupplyChainRole,
-  type WorkbenchRow,
+import type {
+  EntryField, EntryRequest, LineEntry, SavedEntry, SupplyChainRole, WorkbenchRow,
 } from '@/services/supplyChainService';
+import { busyWaitMs, isBusy, waitFor } from './busyRetry';
 import { buildEntryRequest, editableFields, isNetworkError, statusOfError } from './entryEdit';
 import { lineCount } from './rowFormat';
 
@@ -79,31 +79,14 @@ async function attempt(item: BulkItem, send: (request: EntryRequest) => Promise<
   }
 }
 
-/** A 503 from the server: it is busy saving someone else's change and nothing of this request was applied. */
-const isBusy = (error: unknown) => error instanceof SupplyChainError && error.status === 503;
-
-const DEFAULT_BUSY_WAIT_SECONDS = 2;
-const MAX_BUSY_WAIT_SECONDS = 10;
-
-const busyWaitMs = (error: unknown) =>
-  Math.min((error instanceof SupplyChainError && error.retryAfter) || DEFAULT_BUSY_WAIT_SECONDS, MAX_BUSY_WAIT_SECONDS) * 1000;
-
-/** Waits, ending early if cancelled. */
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise(resolve => {
-    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener('abort', done, { once: true });
-  });
-}
-
 /**
  * Sends the saves one after another (never two at once: they write to the same store, and the order is easy to
  * follow in the audit log).
  *  - A conflict or a refusal on one line is recorded and the run carries on. For a conflict the line's current entry
  *    goes to `onEntry`, so the table shows what is there now.
- *  - If the store is busy (503) the run waits as long as the server asked and tries that line once more; if it is
- *    still busy the line is reported and the run stops, since the next ones would meet the same.
+ *  - If the server says "not now" (the store is busy, 503, or the person's request budget is used up, 429) the run
+ *    waits as long as it asked and tries that line once more; if it is still refused the line is reported and the
+ *    run stops, since the next ones would meet the same.
  *  - A network failure stops the run, since every other line would fail the same way.
  *  - Cancelling stops it after the line in progress.
  */
@@ -118,7 +101,7 @@ export async function runBulk(
     wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
   } = {},
 ): Promise<BulkResult> {
-  const { signal, onProgress, onEntry, wait = sleep } = options;
+  const { signal, onProgress, onEntry, wait = waitFor } = options;
   const result: BulkResult = { saved: 0, unchanged: 0, problems: [], notTried: 0 };
   let handled = 0;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fetchAllRows, MAX_EXPORT_LINES } from './fetchAllRows';
-import type { RowsPage, WorkbenchRow } from '@/services/supplyChainService';
+import { SupplyChainError, type RowsPage, type WorkbenchRow } from '@/services/supplyChainService';
 
 const row = (id: string) => ({ lineKey: id } as WorkbenchRow);
 
@@ -95,6 +95,73 @@ describe('fetchAllRows', () => {
     await fetchAllRows(fetchPage, { signal: controller.signal });
 
     expect(fetchPage.mock.calls[0][1]).toBe(controller.signal);
+  });
+
+  describe('when the server says "too many requests" or "busy"', () => {
+    type Wait = (ms: number, signal?: AbortSignal) => Promise<void>;
+    const tooMany = () => new SupplyChainError('Too many requests. Please retry after 42 seconds.', 429, 42);
+
+    /** A server that refuses the first attempt at `page` with `error`, then answers normally. */
+    function refusingOnce(keys: string[], page: number, error: Error) {
+      const inner = server(keys);
+      let refused = false;
+      return vi.fn(async (...args: [page: number, signal?: AbortSignal]) => {
+        if (args[0] === page && !refused) { refused = true; throw error; }
+        return inner(args[0]);
+      });
+    }
+
+    it('waits as long as it asked, then reads that page again, and carries on', async () => {
+      const wait = vi.fn<Wait>(async () => {});
+      const fetchPage = refusingOnce(['a', 'b', 'c', 'd', 'e'], 2, tooMany());
+
+      const all = await fetchAllRows(fetchPage, { wait });
+
+      expect(wait).toHaveBeenCalledWith(42_000, undefined);
+      expect(all.rows.map(r => r.lineKey)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(fetchPage.mock.calls.map(c => c[0])).toEqual([1, 2, 2, 3]);
+    });
+
+    it('says it is waiting, and for how long, so the person is not left looking at a stuck counter', async () => {
+      const onWait = vi.fn();
+
+      await fetchAllRows(refusingOnce(['a', 'b', 'c'], 1, tooMany()), { wait: async () => {}, onWait });
+
+      expect(onWait).toHaveBeenCalledWith(42_000);
+    });
+
+    it('also waits out a busy store (503)', async () => {
+      const wait = vi.fn<Wait>(async () => {});
+
+      await fetchAllRows(refusingOnce(['a', 'b', 'c'], 2, new SupplyChainError('busy', 503, null)), { wait });
+
+      expect(wait).toHaveBeenCalledWith(2000, undefined);
+    });
+
+    it('gives up if the same page is refused again after the wait, so nothing partial is downloaded', async () => {
+      const fetchPage = vi.fn(async () => { throw tooMany(); });
+
+      await expect(fetchAllRows(fetchPage, { wait: async () => {} })).rejects.toThrow('Too many requests');
+      expect(fetchPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not wait for a refusal that waiting would not change', async () => {
+      const wait = vi.fn<Wait>(async () => {});
+      const fetchPage = vi.fn(async () => { throw new SupplyChainError('not allowed', 403, null); });
+
+      await expect(fetchAllRows(fetchPage, { wait })).rejects.toThrow('not allowed');
+      expect(wait).not.toHaveBeenCalled();
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops at once if cancelled while waiting', async () => {
+      const controller = new AbortController();
+      const wait = vi.fn<Wait>(async () => { controller.abort(); });
+      const fetchPage = refusingOnce(['a', 'b', 'c', 'd', 'e'], 2, tooMany());
+
+      await expect(fetchAllRows(fetchPage, { wait, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+      expect(fetchPage.mock.calls.map(c => c[0])).toEqual([1, 2]);
+    });
   });
 
   it('lets a failed page through, so nothing partial is downloaded', async () => {

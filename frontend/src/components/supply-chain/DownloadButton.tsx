@@ -12,6 +12,7 @@ import { MAX_PAGE_SIZE, toRowsParams, type WorkbenchState } from './workbenchSta
 type Progress =
   | { kind: 'idle' }
   | { kind: 'reading'; pagesRead: number; pages: number }
+  | { kind: 'waiting'; seconds: number }
   | { kind: 'building' }
   | { kind: 'done'; lines: number; movexUnavailable: boolean }
   | { kind: 'failed'; message: string };
@@ -35,7 +36,11 @@ export default function DownloadButton({ state, disabled }: { state: WorkbenchSt
     try {
       const all = await fetchAllRows(
         (page, signal) => supplyChainService.getRows(toRowsParams({ ...state, page, pageSize: MAX_PAGE_SIZE }), signal),
-        { signal: abort.signal, onProgress: (pagesRead, pages) => setProgress({ kind: 'reading', pagesRead, pages }) },
+        {
+          signal: abort.signal,
+          onProgress: (pagesRead, pages) => setProgress({ kind: 'reading', pagesRead, pages }),
+          onWait: ms => setProgress({ kind: 'waiting', seconds: Math.ceil(ms / 1000) }),
+        },
       );
       // Building a big file freezes the page for a moment: say so first, and let the message appear.
       setProgress({ kind: 'building' });
@@ -49,13 +54,19 @@ export default function DownloadButton({ state, disabled }: { state: WorkbenchSt
     }
   }
 
-  const working = progress.kind === 'reading' || progress.kind === 'building';
+  const reading = progress.kind === 'reading' || progress.kind === 'waiting';
+  const working = reading || progress.kind === 'building';
 
   return (
     <div className="flex flex-wrap items-center gap-sm">
       {progress.kind === 'reading' && (
         <span role="status" className="text-xs text-text-weak">
           Preparing the file: {formatNumber(progress.pagesRead)} of {formatNumber(progress.pages)} pages…
+        </span>
+      )}
+      {progress.kind === 'waiting' && (
+        <span role="status" className="text-xs text-text-weak">
+          The server asked for a pause (too many requests). Continuing in about {formatNumber(progress.seconds)} seconds…
         </span>
       )}
       {progress.kind === 'building' && <span role="status" className="text-xs text-text-weak">Building the file…</span>}
@@ -67,7 +78,7 @@ export default function DownloadButton({ state, disabled }: { state: WorkbenchSt
       )}
       {progress.kind === 'failed' && <span role="alert" className="text-xs text-error">{progress.message}</span>}
 
-      {progress.kind === 'reading' ? (
+      {reading ? (
         <Button variant="tertiary" size="sm" onClick={() => controller.current?.abort()}>Cancel</Button>
       ) : (
         <Button variant="secondary" size="sm" onClick={() => void download()} disabled={disabled || working}>Download Excel</Button>

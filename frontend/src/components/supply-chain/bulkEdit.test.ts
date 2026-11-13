@@ -217,6 +217,20 @@ describe('runBulk', () => {
       ]);
     });
 
+    it('treats "too many requests" (429) the same way: waits as long as asked, then tries that line again', async () => {
+      const wait = vi.fn<Wait>(async () => {});
+      let first = true;
+      const send = vi.fn(async (r: EntryRequest) => {
+        if (first) { first = false; throw new SupplyChainError('Too many requests.', 429, 42); }
+        return saved(r);
+      });
+
+      const result = await runBulk(plan(2), send, { wait });
+
+      expect(wait).toHaveBeenCalledWith(42_000, undefined);
+      expect(result).toEqual({ saved: 2, unchanged: 0, problems: [], notTried: 0 });
+    });
+
     it('does not retry after being cancelled while waiting', async () => {
       const controller = new AbortController();
       const wait = vi.fn<Wait>(async () => { controller.abort(); });
