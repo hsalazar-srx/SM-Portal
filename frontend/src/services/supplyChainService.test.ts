@@ -141,6 +141,43 @@ describe('supplyChainService.getSummary', () => {
   });
 });
 
+describe('supplyChainService.getTrend', () => {
+  it('asks for the daily figures of a division over a number of weeks', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, { days: [], correlationId: 'c' })));
+
+    await supplyChainService.getTrend({ division: 'D', weeks: '12' });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toMatch(/\/supply-chain\/trend$/);
+    expect(parsed.searchParams.get('division')).toBe('D');
+    expect(parsed.searchParams.get('weeks')).toBe('12');
+    expect(init.credentials).toBe('include');
+  });
+
+  it('returns the days as the portal sent them, oldest first, with a null where MOVEX could not be read', async () => {
+    stubFetch(() => Promise.resolve(json(200, {
+      days: [
+        { date: '2026-11-12', openLines: 100, cards: { noPo: 10, ng: null } },
+        { date: '2026-11-13', openLines: 98, cards: { noPo: 9, ng: 40 } },
+      ],
+      correlationId: 'c',
+    })));
+
+    const trend = await supplyChainService.getTrend({ division: 'D' });
+
+    expect(trend.days.map(d => d.date)).toEqual(['2026-11-12', '2026-11-13']);
+    expect(trend.days[0].cards.ng).toBeNull();
+    expect(trend.days[1].cards.ng).toBe(40);
+  });
+
+  it('shows the server\'s own words when it refuses', async () => {
+    stubFetch(() => Promise.resolve(json(400, { code: 'PARAMETER_VALIDATION_FAILED', message: 'weeks must be 1 to 52.' })));
+
+    await expect(supplyChainService.getTrend({ division: 'D', weeks: '99' })).rejects.toThrow('weeks must be 1 to 52.');
+  });
+});
+
 describe('supplyChainService.getCategories', () => {
   it('returns the Category menu', async () => {
     const fetchMock = stubFetch(() => Promise.resolve(json(200, [{ name: 'Received', example: null }, { name: 'Expediting', example: 'DHL' }])));

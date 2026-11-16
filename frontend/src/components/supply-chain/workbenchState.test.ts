@@ -27,6 +27,29 @@ describe('initialState', () => {
   });
 });
 
+describe('initialState with a preset (a click on the Dashboard)', () => {
+  it('opens on the card and the buyer that were clicked', () => {
+    const s = initialState('D', { card: 'ng', buyer: 'BUYER1' });
+
+    expect(s).toMatchObject({ card: 'ng', buyer: 'BUYER1', page: 1, okNg: '', category: '', search: '' });
+    expect(hasActiveFilters(s)).toBe(true);
+  });
+
+  it('can be a card alone, or a buyer alone', () => {
+    expect(initialState('D', { card: 'noPo' })).toMatchObject({ card: 'noPo', buyer: '' });
+    expect(initialState('D', { buyer: 'BUYER1' })).toMatchObject({ card: null, buyer: 'BUYER1' });
+  });
+
+  it('is the plain starting state with no preset, or an empty one', () => {
+    expect(initialState('D', undefined)).toEqual(initialState());
+    expect(initialState('D', {})).toEqual(initialState());
+  });
+
+  it('asks the server for that card and buyer', () => {
+    expect(toRowsParams(initialState('D', { card: 'ng', buyer: 'BUYER1' }))).toMatchObject({ card: 'ng', buyer: 'BUYER1' });
+  });
+});
+
 describe('toggleCard', () => {
   it('turns a card on, and off again when it is clicked twice', () => {
     const on = toggleCard(initialState(), 'noPo');

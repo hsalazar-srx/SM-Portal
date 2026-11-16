@@ -12,7 +12,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { H2, Muted } from '@/components/ui/typography';
 import supplyChainService, { type SupplyChainAccess } from '@/services/supplyChainService';
 import reportService from '@/services/reportService';
+import DashboardTab from '@/components/supply-chain/DashboardTab';
 import WorkbenchTab from '@/components/supply-chain/WorkbenchTab';
+import type { WorkbenchPreset } from '@/components/supply-chain/workbenchState';
 import {
   canRunSupplyChainReports,
   roleGuidance,
@@ -27,8 +29,7 @@ type AccessState =
   | { status: 'ready'; access: SupplyChainAccess };
 
 /** What the unbuilt tabs will hold. Each is built in its own release; until then the tab says so instead of staying blank. */
-const COMING: Record<Exclude<SupplyChainTabId, 'workbench'>, string> = {
-  dashboard: 'The backlog per buyer and the trend are built after the Workbench.',
+const COMING: Record<Exclude<SupplyChainTabId, 'workbench' | 'dashboard'>, string> = {
   reports: 'The Supply Chain reports will be listed here. Until then, use Reports on the home page.',
   categories: 'The Category menu will be shown here; managers will be able to edit it.',
 };
@@ -44,6 +45,15 @@ export default function SupplyChainPage() {
   const [canRunReports, setCanRunReports] = useState(false);
   const [tab, setTab] = useState<SupplyChainTabId>('workbench');
   const [attempt, setAttempt] = useState(0);
+  // What a click on the Dashboard asked the Workbench to open on. The Workbench is not on screen while the Dashboard
+  // is, so it starts afresh on this when it opens; choosing the Workbench tab by hand clears it, so that opens the
+  // plain list.
+  const [preset, setPreset] = useState<WorkbenchPreset | null>(null);
+
+  const openWorkbench = (filter: WorkbenchPreset) => {
+    setPreset(filter);
+    setTab('workbench');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -117,7 +127,7 @@ export default function SupplyChainPage() {
               <span className="text-sm text-text-weak">{roleGuidance(role)}</span>
             </div>
 
-            <Tabs value={tab} onValueChange={value => setTab(value as SupplyChainTabId)}>
+            <Tabs value={tab} onValueChange={value => { setPreset(null); setTab(value as SupplyChainTabId); }}>
               <div className="overflow-x-auto">
                 <TabsList>
                   {tabs.map(t => (
@@ -128,9 +138,11 @@ export default function SupplyChainPage() {
 
               {tabs.map(t => (
                 <TabsContent key={t.id} value={t.id}>
-                  {t.id === 'workbench'
-                    ? <WorkbenchTab role={role} />
-                    : <Alert kind="info" title={`${t.label} is on its way`}>{COMING[t.id]}</Alert>}
+                  {t.id === 'workbench' && <WorkbenchTab role={role} initial={preset ?? undefined} />}
+                  {t.id === 'dashboard' && <DashboardTab onOpen={openWorkbench} />}
+                  {t.id !== 'workbench' && t.id !== 'dashboard' && (
+                    <Alert kind="info" title={`${t.label} is on its way`}>{COMING[t.id]}</Alert>
+                  )}
                 </TabsContent>
               ))}
             </Tabs>

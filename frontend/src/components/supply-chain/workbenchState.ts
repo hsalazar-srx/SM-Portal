@@ -36,9 +36,16 @@ export interface WorkbenchState {
 /** The parts of the state that narrow the list (not how it is sorted or paged). */
 export type WorkbenchFilters = Pick<WorkbenchState, 'okNg' | 'buyer' | 'category' | 'search' | 'includeGone'>;
 
-export function initialState(division: string = DEFAULT_DIVISION): WorkbenchState {
+/** What a click on the Dashboard asks the Workbench to open on. */
+export interface WorkbenchPreset {
+  card?: CardKey;
+  buyer?: string;
+}
+
+/** The starting state: the first page, oldest MO first, no filters, unless a Dashboard click asked for a card or a buyer. */
+export function initialState(division: string = DEFAULT_DIVISION, preset?: WorkbenchPreset): WorkbenchState {
   return {
-    division, card: null, okNg: '', buyer: '', category: '', search: '', includeGone: false,
+    division, card: preset?.card ?? null, okNg: '', buyer: preset?.buyer ?? '', category: '', search: '', includeGone: false,
     sort: DEFAULT_SORT, descending: false, page: 1, pageSize: DEFAULT_PAGE_SIZE,
   };
 }

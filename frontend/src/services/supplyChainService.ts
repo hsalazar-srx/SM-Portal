@@ -145,6 +145,26 @@ export interface Summary {
   correlationId: string;
 }
 
+/** The cards the daily figures keep (everything the Summary counts except the lines gone from MSP). */
+export type TrendCardKey = Exclude<CardKey, 'gone'>;
+
+/**
+ * One day's figures. A card's count is null when that day's figures were written while MOVEX could not be read: a gap in
+ * the trend, never a zero. A day with no sync has no entry at all.
+ */
+export interface TrendDay {
+  /** ISO date, yyyy-mm-dd. */
+  date: string;
+  openLines: number;
+  cards: Partial<Record<TrendCardKey, number | null>>;
+}
+
+/** GET /supply-chain/trend: the days that have figures in the window, oldest first, for what the person may see. */
+export interface Trend {
+  days: TrendDay[];
+  correlationId: string;
+}
+
 /** One entry of the Category menu. */
 export interface Category {
   name: string;
@@ -208,6 +228,11 @@ class SupplyChainService {
   /** The card counts and backlog per buyer. */
   getSummary(params: Record<string, string>): Promise<Summary> {
     return this.get('summary', params);
+  }
+
+  /** The daily figures behind the Dashboard's trend. `params`: division, and weeks (1 to 52). */
+  getTrend(params: Record<string, string>): Promise<Trend> {
+    return this.get('trend', params);
   }
 
   /** The Category menu, in the order managers set. */

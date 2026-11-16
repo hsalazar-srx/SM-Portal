@@ -69,6 +69,7 @@ export default {
         info: 'var(--color-info)',
 
         // Semantic aliases
+        link: 'var(--color-link)',   // text that is a link or a clickable figure: readable on both themes
         bg: 'var(--color-bg)',
         surface: 'var(--color-surface)',
         outline: 'var(--color-outline)',

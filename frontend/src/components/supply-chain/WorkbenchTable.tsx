@@ -11,6 +11,8 @@ import {
   DASH, buyStatusVariant, dateText, etaText, formatNumber, okNgDisplay, poStatusText, updatedText,
 } from './rowFormat';
 import { pageSelection, type Selection } from './selection';
+import SortHeader from './SortHeader';
+import { directionOf } from './sortDirection';
 import { PAGE_SIZES, pageCount, pageRange, type SortKey } from './workbenchState';
 
 /** Ticking lines for a bulk edit. Left out for a role that cannot bulk edit: then there is no tick column. */
@@ -146,24 +148,14 @@ export default function WorkbenchTable({
               )}
               {COLUMNS.map(col => {
                 const sortKey = col.sort;
-                const direction = sortKey && sortKey === sort ? (descending ? 'descending' : 'ascending') : undefined;
                 return (
-                  <th
+                  <SortHeader
                     key={col.id}
-                    scope="col"
-                    aria-sort={direction}
-                    className={cn('px-md py-sm font-semibold text-text-weak whitespace-nowrap', col.align === 'right' ? 'text-right' : 'text-left')}
-                  >
-                    {sortKey ? (
-                      <button type="button" onClick={() => onSort(sortKey)}
-                        className="inline-flex items-center gap-xs hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-sm">
-                        {col.label}
-                        <span aria-hidden="true" className="w-3 text-xs">
-                          {direction === 'descending' ? '▼' : direction === 'ascending' ? '▲' : ''}
-                        </span>
-                      </button>
-                    ) : col.label}
-                  </th>
+                    label={col.label}
+                    align={col.align}
+                    direction={directionOf(sortKey !== undefined && sortKey === sort, descending)}
+                    onSort={sortKey ? () => onSort(sortKey) : undefined}
+                  />
                 );
               })}
             </tr>

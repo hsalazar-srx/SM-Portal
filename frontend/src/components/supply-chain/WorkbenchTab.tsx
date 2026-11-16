@@ -19,7 +19,7 @@ import WorkbenchFilterBar from './WorkbenchFilterBar';
 import WorkbenchTable from './WorkbenchTable';
 import {
   DEFAULT_DIVISION, clearFilters, goToPage, initialState, setFilter, setPageSize, sortBy, toggleCard, toRowsParams,
-  type WorkbenchState,
+  type WorkbenchPreset, type WorkbenchState,
 } from './workbenchState';
 
 /** A fieldset with its browser styling removed, used only for its "disabled" (see the bulk edit lock below). */
@@ -36,9 +36,12 @@ const LOCKABLE = 'm-0 min-w-0 space-y-md border-0 p-0';
  * The lines and the summary load separately, so the table appears without waiting for the (slower) summary. A newer
  * request always wins over an older one still in flight. "Refresh from MOVEX" asks for a fresh read instead of the
  * one kept for the last minute.
+ *
+ * `initial` is what a click on the Dashboard asked it to open on (a card, a buyer); it is read once, when the tab
+ * opens, and the page remounts the tab for a new click.
  */
-export default function WorkbenchTab({ role }: { role: SupplyChainRole }) {
-  const [state, setState] = useState<WorkbenchState>(() => initialState());
+export default function WorkbenchTab({ role, initial }: { role: SupplyChainRole; initial?: WorkbenchPreset }) {
+  const [state, setState] = useState<WorkbenchState>(() => initialState(DEFAULT_DIVISION, initial));
   // The last page that loaded and when, kept together because one is meaningless without the other.
   const [loaded, setLoaded] = useState<{ page: RowsPage; at: Date } | null>(null);
   const [rowsError, setRowsError] = useState<string | null>(null);
