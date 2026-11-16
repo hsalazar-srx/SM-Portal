@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import {
+  axisTicks, describeTrend, findDay, formatDay, isoDayOf, metricValue, readout, toChartData, TREND_METRICS,
+} from './trendData';
+import type { TrendDay } from '@/services/supplyChainService';
+
+const day = (date: string, openLines: number, cards: TrendDay['cards'] = {}): TrendDay => ({ date, openLines, cards });
+
+describe('TREND_METRICS', () => {
+  it('lists open lines and the five cards the daily figures keep, named as the cards are', () => {
+    expect(TREND_METRICS.map(m => m.key)).toEqual(['openLines', 'noPo', 'overdueToOrder', 'ng', 'awaitingConfirmation', 'notUpdated']);
+    expect(TREND_METRICS.map(m => m.label)).toEqual(
+      ['Open lines', 'No PO', 'Overdue to order', 'NG', 'Awaiting confirmation', 'Not updated']);
+  });
+});
+
+describe('metricValue', () => {
+  it('reads open lines, or a card', () => {
+    const d = day('2026-11-13', 100, { noPo: 7, ng: 0 });
+
+    expect(metricValue(d, 'openLines')).toBe(100);
+    expect(metricValue(d, 'noPo')).toBe(7);
+    expect(metricValue(d, 'ng')).toBe(0);
+  });
+
+  it('is null when the day has no figure for it: MOVEX was unavailable, or the card was not kept', () => {
+    expect(metricValue(day('2026-11-13', 100, { ng: null }), 'ng')).toBeNull();
+    expect(metricValue(day('2026-11-13', 100), 'awaitingConfirmation')).toBeNull();
+  });
+});
+
+describe('toChartData', () => {
+  const days = [day('2026-11-09', 100, { ng: 40 }), day('2026-11-10', 110, { ng: null }), day('2026-11-12', 120, { ng: 0 })];
+
+  it('gives one point per day, in order, placed by the date (midnight UTC), so days without a sync are a stretch of time', () => {
+    const data = toChartData(days, 'ng');
+
+    expect(data.map(p => p.date)).toEqual(['2026-11-09', '2026-11-10', '2026-11-12']);
+    expect(data[0].time).toBe(Date.UTC(2026, 10, 9));
+    expect(data[2].time - data[1].time).toBe(2 * 24 * 60 * 60 * 1000);
+  });
+
+  it('leaves the value empty (null) for a day MOVEX could not be read, so the line has a gap, never a zero', () => {
+    expect(toChartData(days, 'ng').map(p => p.value)).toEqual([40, null, 0]);
+  });
+
+  it('reads the metric asked for', () => {
+    expect(toChartData(days, 'openLines').map(p => p.value)).toEqual([100, 110, 120]);
+  });
+
+  it('is empty for no days', () => {
+    expect(toChartData([], 'ng')).toEqual([]);
+  });
+});
+
+describe('formatDay and isoDayOf', () => {
+  it('shows day and short month', () => {
+    expect(formatDay('2026-11-13')).toBe('13 Nov');
+    expect(formatDay('2026-01-05')).toBe('5 Jan');
+  });
+
+  it('turns a chart position back into the day it stands for, whatever the time zone', () => {
+    expect(isoDayOf(Date.UTC(2026, 10, 13))).toBe('2026-11-13');
+    expect(formatDay(isoDayOf(Date.UTC(2026, 0, 5)))).toBe('5 Jan');
+  });
+});
+
+describe('axisTicks', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const run = (n: number) => Array.from({ length: n }, (_, i) => Date.UTC(2026, 9, 1) + i * DAY);
+
+  it('labels every day when there are only a few', () => {
+    expect(axisTicks(run(3))).toEqual(run(3));
+    expect(axisTicks(run(7))).toEqual(run(7));
+  });
+
+  it('labels about seven days when there are many, evenly spaced, always including the latest', () => {
+    const ticks = axisTicks(run(60));
+
+    expect(ticks.length).toBeGreaterThanOrEqual(5);
+    expect(ticks.length).toBeLessThanOrEqual(8);
+    expect(ticks[ticks.length - 1]).toBe(run(60)[59]);
+    const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+    expect(new Set(gaps).size).toBe(1);
+  });
+
+  it('only ever labels a day that is in the data, so a label always has a figure or a reason behind it', () => {
+    const times = run(40);
+
+    for (const tick of axisTicks(times)) expect(times).toContain(tick);
+  });
+
+  it('labels the one day there is, and none for none', () => {
+    expect(axisTicks(run(1))).toEqual(run(1));
+    expect(axisTicks([])).toEqual([]);
+  });
+});
+
+describe('findDay', () => {
+  const HOUR = 60 * 60 * 1000;
+  const days = [day('2026-11-06', 1), day('2026-11-09', 2), day('2026-11-10', 3)];
+
+  it('finds the day a chart position stands for', () => {
+    expect(findDay(days, Date.UTC(2026, 10, 10))).toBe(days[2]);
+  });
+
+  it('snaps a position between days to the nearest one, as the crosshair does when hovering', () => {
+    expect(findDay(days, Date.UTC(2026, 10, 9) + 5 * HOUR)).toBe(days[1]);
+    expect(findDay(days, Date.UTC(2026, 10, 9) - 5 * HOUR)).toBe(days[1]);
+    expect(findDay(days, Date.UTC(2026, 10, 7))).toBe(days[0]);       // over the weekend gap, closer to Friday
+    expect(findDay(days, Date.UTC(2026, 10, 8, 20))).toBe(days[1]);   // closer to Monday
+  });
+
+  it('finds the first or last day for a position beyond either end', () => {
+    expect(findDay(days, Date.UTC(2026, 9, 1))).toBe(days[0]);
+    expect(findDay(days, Date.UTC(2026, 11, 31))).toBe(days[2]);
+  });
+
+  it('finds nothing when there is no position or no days', () => {
+    expect(findDay(days, undefined)).toBeUndefined();
+    expect(findDay([], Date.UTC(2026, 10, 10))).toBeUndefined();
+  });
+});
+
+describe('readout', () => {
+  it('says the date with its weekday, and the value with thousands separators', () => {
+    expect(readout(day('2026-11-13', 9825, { ng: 5844 }), 'ng')).toEqual({ date: 'Fri 13 Nov 2026', value: '5,844', note: null });
+    expect(readout(day('2026-11-13', 9825), 'openLines').value).toBe('9,825');
+  });
+
+  it('says zero is zero', () => {
+    expect(readout(day('2026-11-13', 1, { noPo: 0 }), 'noPo').value).toBe('0');
+  });
+
+  it('says why there is no value when MOVEX could not be read that day, rather than showing a dash with no reason', () => {
+    expect(readout(day('2026-11-13', 1, { ng: null }), 'ng')).toEqual({
+      date: 'Fri 13 Nov 2026', value: null, note: 'MOVEX could not be read that day, so this figure was not recorded.',
+    });
+  });
+});
+
+describe('describeTrend', () => {
+  it('summarises the chart in words for a screen reader: what, over which days, and the latest figure', () => {
+    const days = [day('2026-11-09', 1, { ng: 40 }), day('2026-11-13', 1, { ng: 5844 })];
+
+    expect(describeTrend(days, 'ng')).toBe('NG from 9 Nov to 13 Nov, 2 days with figures. Latest: 5,844 on 13 Nov.');
+  });
+
+  it('says so for one day, and for none', () => {
+    expect(describeTrend([day('2026-11-13', 1, { ng: 5 })], 'ng')).toBe('NG on 13 Nov, 1 day with figures. Latest: 5.');
+    expect(describeTrend([], 'ng')).toBe('NG: no figures recorded yet.');
+  });
+
+  it('reports the latest day that has a figure when the last day has none', () => {
+    const days = [day('2026-11-12', 1, { ng: 7 }), day('2026-11-13', 1, { ng: null })];
+
+    expect(describeTrend(days, 'ng')).toContain('Latest: 7 on 12 Nov.');
+  });
+});
