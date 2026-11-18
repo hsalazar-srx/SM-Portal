@@ -157,6 +157,12 @@ export interface TrendDay {
   date: string;
   openLines: number;
   cards: Partial<Record<TrendCardKey, number | null>>;
+  /**
+   * How many months of MO starts the day's MSP file held: MSP's end date is a setting (6 until early Nov 2026, 12 since),
+   * and the same backlog reads about a third larger under 12 months. Where it changes, the figures either side are not
+   * comparable. Null when unknown; absent from a Reporting-Service older than the field, which is treated as unknown.
+   */
+  rangeMonths?: number | null;
 }
 
 /** GET /supply-chain/trend: the days that have figures in the window, oldest first, for what the person may see. */

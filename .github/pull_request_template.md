@@ -14,7 +14,7 @@
 Closes #(issue number) · ADR / vault learning:
 
 ## Changes Made
-- 
+-
 
 ## Testing
 <!-- Paste results, e.g. "dotnet test: 142 passed". -->

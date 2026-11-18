@@ -9,7 +9,7 @@ import { Caption } from '@/components/ui/typography';
 import supplyChainService, { type Summary, type Trend } from '@/services/supplyChainService';
 import BacklogTable from './BacklogTable';
 import TrendTable from './TrendTable';
-import { labelOf, TREND_CHART_HEIGHT, TREND_METRICS, type TrendMetric } from './trendData';
+import { labelOf, rangeChanges, rangeNotice, TREND_CHART_HEIGHT, TREND_METRICS, type TrendMetric } from './trendData';
 import WorkbenchCards from './WorkbenchCards';
 import { DEFAULT_DIVISION, type WorkbenchPreset } from './workbenchState';
 
@@ -117,6 +117,7 @@ export default function DashboardTab({ onOpen }: { onOpen: (preset: WorkbenchPre
 
   const days = trend?.days ?? [];
   const backlog = summary?.backlog ?? [];
+  const rangeNote = rangeNotice(rangeChanges(days));
 
   return (
     <div className="space-y-md">
@@ -175,6 +176,11 @@ export default function DashboardTab({ onOpen }: { onOpen: (preset: WorkbenchPre
                 </Suspense>
               ) : (
                 <TrendTable days={days} metric={metric} dimmed={trendLoading} />
+              )}
+              {rangeNote && (
+                <Alert kind="info" title="The MSP range changed" className="mt-sm">
+                  <p>{rangeNote}</p>
+                </Alert>
               )}
               {days.length < 3 && (
                 <Caption className="mt-sm block">

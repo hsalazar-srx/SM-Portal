@@ -1,12 +1,15 @@
 // src/components/supply-chain/TrendChart.tsx
 // Uses skill: architecture/ui-ux-best-practices
 import { useMemo } from 'react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
+import {
+  Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps,
+} from 'recharts';
 import { cn } from '@/lib/utils';
 import type { TrendDay } from '@/services/supplyChainService';
 import { DASH, formatNumber } from './rowFormat';
 import {
-  axisTicks, describeTrend, findDay, formatDay, isoDayOf, labelOf, readout, toChartData, TREND_CHART_HEIGHT, type TrendMetric,
+  axisTicks, changeAt, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelOf, labelSide, rangeChanges, readout,
+  toChartData, TREND_CHART_HEIGHT, type TrendMetric,
 } from './trendData';
 
 // The portal's own tokens, so the chart follows light and dark with the rest of the page. Marks wear the series
@@ -26,6 +29,7 @@ function TrendTooltip({
   if (!day) return null;
 
   const { date, value, note } = readout(day, metric);
+  const change = changeAt(rangeChanges(days), day.date);
   return (
     <div className="max-w-[16rem] rounded-md border border-outline bg-bg px-sm py-xs text-xs shadow-md">
       <p className="text-text-weak">{date}</p>
@@ -35,6 +39,10 @@ function TrendTooltip({
         <span className="text-text-weak">{labelOf(metric)}</span>
       </p>
       {note && <p className="mt-xs text-text-weak">{note}</p>}
+      {typeof day.rangeMonths === 'number' && (
+        <p className="mt-xs text-text-weak">MSP range: {day.rangeMonths} months ahead</p>
+      )}
+      {change && <p className="mt-xs font-medium text-text">{describeChange(change)}: not comparable with the days before.</p>}
     </div>
   );
 }
@@ -56,6 +64,7 @@ export default function TrendChart({
   dimmed?: boolean;
 }) {
   const data = useMemo(() => toChartData(days, metric), [days, metric]);
+  const changes = useMemo(() => rangeChanges(days), [days]);
   const times = useMemo(() => data.map(p => p.time), [data]);
   const lone = times.length === 1;
   const dot = { r: 4, fill: SERIES, stroke: SURFACE, strokeWidth: 2 };
@@ -87,6 +96,23 @@ export default function TrendChart({
             axisLine={false}
             width={56}
           />
+          {changes.map(c => (
+            <ReferenceLine
+              key={c.date}
+              x={c.time}
+              stroke={AXIS_TEXT.fill}
+              strokeDasharray="4 3"
+              strokeWidth={1}
+              ifOverflow="visible"
+              label={{
+                value: `MSP range ${c.from}→${c.to} mo`,
+                // In Recharts' naming "left" puts the text after a vertical line, "right" before it.
+                position: labelSide(c, times[0], times[times.length - 1]) === 'before' ? 'insideBottomRight' : 'insideBottomLeft',
+                fill: AXIS_TEXT.fill,
+                fontSize: 12,
+              }}
+            />
+          ))}
           <Tooltip
             cursor={{ stroke: GRID, strokeWidth: 1 }}
             content={props => <TrendTooltip active={props.active} label={props.label} days={days} metric={metric} />}

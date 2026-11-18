@@ -99,6 +99,71 @@ export function readout(day: TrendDay, metric: TrendMetric): { date: string; val
     : { date, value: formatNumber(value), note: null };
 }
 
+/**
+ * The first day of a new MSP range: the days either side of it cover a different set of MOs, so the step between them is
+ * a change of scope, not the backlog moving.
+ */
+export interface RangeChange {
+  /** The first day under the new range, yyyy-mm-dd. */
+  date: string;
+  /** The same day as a chart position (midnight UTC). */
+  time: number;
+  /** Months of MO starts before and after. */
+  from: number;
+  to: number;
+}
+
+/**
+ * Where the range changed, in order. Days whose range is unknown (null, or absent from an older Reporting-Service) are
+ * skipped, and the days either side of them are compared: not knowing is not a change.
+ */
+export function rangeChanges(days: readonly TrendDay[]): RangeChange[] {
+  const changes: RangeChange[] = [];
+  let previous: number | null = null;
+  for (const d of days) {
+    if (typeof d.rangeMonths !== 'number') continue;
+    if (previous !== null && previous !== d.rangeMonths) {
+      changes.push({ date: d.date, time: timeOfDay(d.date), from: previous, to: d.rangeMonths });
+    }
+    previous = d.rangeMonths;
+  }
+  return changes;
+}
+
+/**
+ * Which side of the marker its label goes on. The label is wide (a third of a phone's chart), so from the middle of the
+ * window on there is more room before the line than after it; earlier there is more after. A window of one day has no
+ * "middle": the label goes after the line.
+ */
+export function labelSide(change: RangeChange, firstTime: number, lastTime: number): 'before' | 'after' {
+  if (lastTime <= firstTime) return 'after';
+  return (change.time - firstTime) / (lastTime - firstTime) >= 0.5 ? 'before' : 'after';
+}
+
+/** The change that starts on a day, if there is one. */
+export function changeAt(changes: readonly RangeChange[], date: string): RangeChange | undefined {
+  return changes.find(c => c.date === date);
+}
+
+/** "MSP range widened from 6 to 12 months ahead on 6 Nov". */
+export function describeChange(change: RangeChange): string {
+  const direction = change.to > change.from ? 'widened' : 'narrowed';
+  return `MSP range ${direction} from ${change.from} to ${change.to} months ahead on ${formatDay(change.date)}`;
+}
+
+/**
+ * Why there is a step in the figures: the days before a widened range cover fewer MOs (more, for a narrowed one), so the
+ * step is a change of scope. One sentence per change; null when the range never changed.
+ */
+export function rangeNotice(changes: readonly RangeChange[]): string | null {
+  if (changes.length === 0) return null;
+  return changes.map(c => {
+    const widened = c.to > c.from;
+    return `${describeChange(c)}. The days before it cover ${widened ? 'fewer' : 'more'} MOs, so the step is a change of scope, `
+      + `not the backlog ${widened ? 'growing' : 'shrinking'}.`;
+  }).join(' ');
+}
+
 /** The chart in words, for a screen reader: what it shows, over which days, and the latest figure. */
 export function describeTrend(days: readonly TrendDay[], metric: TrendMetric): string {
   const label = labelOf(metric);
@@ -108,7 +173,9 @@ export function describeTrend(days: readonly TrendDay[], metric: TrendMetric): s
   const latest = withFigures[withFigures.length - 1];
   const count = `${withFigures.length} ${withFigures.length === 1 ? 'day' : 'days'} with figures`;
   const latestFigure = formatNumber(metricValue(latest, metric));
-  if (days.length === 1) return `${label} on ${formatDay(days[0].date)}, ${count}. Latest: ${latestFigure}.`;
+  const notice = rangeNotice(rangeChanges(days));
+  const rangeSentence = notice ? ` ${notice}` : '';
+  if (days.length === 1) return `${label} on ${formatDay(days[0].date)}, ${count}. Latest: ${latestFigure}.${rangeSentence}`;
   return `${label} from ${formatDay(days[0].date)} to ${formatDay(days[days.length - 1].date)}, ${count}. `
-    + `Latest: ${latestFigure} on ${formatDay(latest.date)}.`;
+    + `Latest: ${latestFigure} on ${formatDay(latest.date)}.${rangeSentence}`;
 }
