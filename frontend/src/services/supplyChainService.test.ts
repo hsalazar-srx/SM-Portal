@@ -171,6 +171,22 @@ describe('supplyChainService.getTrend', () => {
     expect(trend.days[1].cards.ng).toBe(40);
   });
 
+  it('keeps the MSP range of each day when the server sends it, and leaves it out when it does not', async () => {
+    stubFetch(() => Promise.resolve(json(200, {
+      days: [
+        { date: '2026-11-05', openLines: 6441, cards: {}, rangeMonths: 6 },
+        { date: '2026-11-06', openLines: 9464, cards: {}, rangeMonths: 12 },
+        { date: '2026-11-09', openLines: 9280, cards: {}, rangeMonths: null },
+        { date: '2026-11-10', openLines: 9232, cards: {} },
+      ],
+      correlationId: 'c',
+    })));
+
+    const trend = await supplyChainService.getTrend({ division: 'D' });
+
+    expect(trend.days.map(d => d.rangeMonths)).toEqual([6, 12, null, undefined]);
+  });
+
   it('shows the server\'s own words when it refuses', async () => {
     stubFetch(() => Promise.resolve(json(400, { code: 'PARAMETER_VALIDATION_FAILED', message: 'weeks must be 1 to 52.' })));
 
