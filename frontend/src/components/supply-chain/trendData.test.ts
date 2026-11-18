@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  axisTicks, describeTrend, findDay, formatDay, isoDayOf, metricValue, readout, toChartData, TREND_METRICS,
+  axisTicks, changeAt, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelSide, metricValue, rangeChanges,
+  rangeNotice, readout, toChartData, TREND_METRICS,
 } from './trendData';
 import type { TrendDay } from '@/services/supplyChainService';
 
-const day = (date: string, openLines: number, cards: TrendDay['cards'] = {}): TrendDay => ({ date, openLines, cards });
+const day = (date: string, openLines: number, cards: TrendDay['cards'] = {}, rangeMonths?: number | null): TrendDay =>
+  ({ date, openLines, cards, ...(rangeMonths === undefined ? {} : { rangeMonths }) });
 
 describe('TREND_METRICS', () => {
   it('lists open lines and the five cards the daily figures keep, named as the cards are', () => {
@@ -155,5 +157,106 @@ describe('describeTrend', () => {
     const days = [day('2026-11-12', 1, { ng: 7 }), day('2026-11-13', 1, { ng: null })];
 
     expect(describeTrend(days, 'ng')).toContain('Latest: 7 on 12 Nov.');
+  });
+
+  it('says where the MSP range changed, so a screen reader does not take the step for the backlog growing', () => {
+    const days = [day('2026-11-05', 6441, {}, 6), day('2026-11-06', 9464, {}, 12)];
+
+    expect(describeTrend(days, 'openLines')).toContain('MSP range widened from 6 to 12 months ahead on 6 Nov');
+  });
+});
+
+// MSP's end date (ToDateMonths in its mailer config) decides how many months of MO starts a file holds: 6 until early
+// Nov 2026, 12 since. The same backlog reads about 6,400 lines under 6 months and 9,500 under 12, so the trend marks the
+// day the range changed instead of letting that step read as the backlog growing.
+describe('rangeChanges', () => {
+  it('finds the first day of a new range', () => {
+    const days = [
+      day('2026-11-04', 6441, {}, 6), day('2026-11-05', 6441, {}, 6), day('2026-11-06', 9464, {}, 12), day('2026-11-09', 9280, {}, 12),
+    ];
+
+    expect(rangeChanges(days)).toEqual([{ date: '2026-11-06', time: Date.UTC(2026, 10, 6), from: 6, to: 12 }]);
+  });
+
+  it('finds every change, in either direction', () => {
+    const days = [day('2026-11-02', 1, {}, 6), day('2026-11-03', 1, {}, 12), day('2026-11-04', 1, {}, 6)];
+
+    expect(rangeChanges(days).map(c => [c.date, c.from, c.to])).toEqual([['2026-11-03', 6, 12], ['2026-11-04', 12, 6]]);
+  });
+
+  it('finds none when the range never changes, or there is a single day', () => {
+    expect(rangeChanges([day('2026-11-05', 1, {}, 6), day('2026-11-06', 1, {}, 6)])).toEqual([]);
+    expect(rangeChanges([day('2026-11-06', 1, {}, 12)])).toEqual([]);
+    expect(rangeChanges([])).toEqual([]);
+  });
+
+  it('skips a day whose range is unknown, and compares the days either side of it', () => {
+    const days = [day('2026-11-05', 1, {}, 6), day('2026-11-06', 1, {}, null), day('2026-11-09', 1, {}, 12)];
+
+    expect(rangeChanges(days).map(c => [c.date, c.from, c.to])).toEqual([['2026-11-09', 6, 12]]);
+    expect(rangeChanges([day('2026-11-05', 1, {}, 6), day('2026-11-06', 1, {}, null), day('2026-11-09', 1, {}, 6)])).toEqual([]);
+  });
+
+  it('finds nothing when the server does not send the range (an older Reporting-Service), and does not fail', () => {
+    expect(rangeChanges([day('2026-11-05', 1), day('2026-11-06', 1)])).toEqual([]);
+  });
+});
+
+describe('changeAt', () => {
+  const changes = rangeChanges([day('2026-11-05', 1, {}, 6), day('2026-11-06', 1, {}, 12)]);
+
+  it('is the change that starts on that day, and nothing for any other day', () => {
+    expect(changeAt(changes, '2026-11-06')?.to).toBe(12);
+    expect(changeAt(changes, '2026-11-05')).toBeUndefined();
+    expect(changeAt([], '2026-11-06')).toBeUndefined();
+  });
+});
+
+describe('labelSide', () => {
+  // A change on the given day of a window from 26 Oct to 13 Nov 2026 (the months are 1-based here).
+  const change = (month: number, day: number) =>
+    ({ date: `2026-${month}-${day}`, time: Date.UTC(2026, month - 1, day), from: 6, to: 12 });
+  const FIRST = Date.UTC(2026, 9, 26);
+  const LAST = Date.UTC(2026, 10, 13);
+
+  it('puts the label after the line when the change is early in the window, where the room is', () => {
+    expect(labelSide(change(10, 28), FIRST, LAST)).toBe('after');
+  });
+
+  it('puts it before the line when the change is late, so it is not cut off at the edge', () => {
+    expect(labelSide(change(11, 10), FIRST, LAST)).toBe('before');
+  });
+
+  it('puts it before the line from the middle on: a label is wide, and the room runs out first on the right', () => {
+    expect(labelSide(change(11, 4), FIRST, LAST)).toBe('before');
+  });
+
+  it('copes with a window of one day', () => {
+    expect(labelSide(change(11, 4), Date.UTC(2026, 10, 4), Date.UTC(2026, 10, 4))).toBe('after');
+  });
+});
+
+describe('describeChange and rangeNotice', () => {
+  const widened = { date: '2026-11-06', time: Date.UTC(2026, 10, 6), from: 6, to: 12 };
+  const narrowed = { date: '2026-12-01', time: Date.UTC(2026, 11, 1), from: 12, to: 6 };
+
+  it('names the day and both ranges', () => {
+    expect(describeChange(widened)).toBe('MSP range widened from 6 to 12 months ahead on 6 Nov');
+    expect(describeChange(narrowed)).toBe('MSP range narrowed from 12 to 6 months ahead on 1 Dec');
+  });
+
+  it('explains that the step is a change of scope, and which side covers fewer MOs', () => {
+    expect(rangeNotice([widened])).toBe(
+      'MSP range widened from 6 to 12 months ahead on 6 Nov. The days before it cover fewer MOs, so the step is a change of scope, '
+      + 'not the backlog growing.');
+    expect(rangeNotice([narrowed])).toBe(
+      'MSP range narrowed from 12 to 6 months ahead on 1 Dec. The days before it cover more MOs, so the step is a change of scope, '
+      + 'not the backlog shrinking.');
+  });
+
+  it('gives one sentence per change, and nothing when there is none', () => {
+    expect(rangeNotice([widened, narrowed])).toContain('widened from 6 to 12 months ahead on 6 Nov');
+    expect(rangeNotice([widened, narrowed])).toContain('narrowed from 12 to 6 months ahead on 1 Dec');
+    expect(rangeNotice([])).toBeNull();
   });
 });
