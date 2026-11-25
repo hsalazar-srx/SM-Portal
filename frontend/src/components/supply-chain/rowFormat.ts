@@ -1,8 +1,24 @@
 // src/components/supply-chain/rowFormat.ts
 // Uses skill: architecture/ui-ux-best-practices
-import type { LineEntry, LiveFields, WorkbenchRow } from '@/services/supplyChainService';
+import type { LineEntry, LiveFields, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
 
-type BadgeVariant = 'success' | 'warning' | 'error' | 'neutral';
+type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+// This screen's own judgement of urgency: cancelling or bringing goods forward needs doing soonest, a missing
+// confirmation next, a deferral is information for the supplier, and "no action" is quiet.
+const PO_ACTION: Record<PoActionCode, BadgeVariant> = {
+  CANCEL: 'error',
+  BRING_FORWARD: 'error',
+  CONFIRM: 'warning',
+  DEFER: 'info',
+  NO_ACTION: 'neutral',
+  NOTE_NO_ACTION: 'neutral',
+};
+
+/** Colour for the supplier action report's action. */
+export function poActionVariant(action: PoActionCode): BadgeVariant {
+  return PO_ACTION[action] ?? 'neutral';
+}
 
 /** Shown for an empty value. */
 export const DASH = '—';

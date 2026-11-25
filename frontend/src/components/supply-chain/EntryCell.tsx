@@ -4,10 +4,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import supplyChainService, {
-  type Category, type EntryField, type EntryRequest, type LineEntry, type WorkbenchRow,
+  type Category, type EntryField, type EntryRequest, type LineEntry,
 } from '@/services/supplyChainService';
 import {
-  buildEntryRequest, fieldLabel, retryAgainstTheirs, sameText, statusOfError, textProblem, type CellStatus,
+  buildEntryRequest, fieldLabel, retryAgainstTheirs, sameText, statusOfError, textProblem, type CellStatus, type EntryRow,
 } from './entryEdit';
 
 const SAVED_MESSAGE_MS = 2500;
@@ -25,11 +25,15 @@ const CONTROL =
  * A save is never sent twice at once, and what the person typed is never thrown away on a failure: it stays in the
  * box with the reason underneath. While the list is reloading (`locked`) the cell cannot be edited, so an answer
  * that was worked out before a save cannot land on top of it.
+ *
+ * `row` is any row with a key and an entry (MSP line, planned buy, open PO line); `rowLabel` names it for a screen
+ * reader, e.g. "MO 9118010, ITEM1" or "PO line 5306540.1.0".
  */
 export default function EntryCell({
-  row, field, division, categories, locked, onSaved,
+  row, rowLabel, field, division, categories, locked, onSaved,
 }: {
-  row: WorkbenchRow;
+  row: EntryRow;
+  rowLabel: string;
   field: EntryField;
   division: string;
   categories: Category[];
@@ -119,7 +123,7 @@ export default function EntryCell({
   const failed = status.kind === 'failed';
   const retry = status.kind === 'failed' ? status.retry : undefined;
   const shared = {
-    'aria-label': `${fieldLabel(field)} for MO ${row.moOrder}, ${row.item}`,
+    'aria-label': `${fieldLabel(field)} for ${rowLabel}`,
     'aria-describedby': statusId,
     'aria-invalid': failed || undefined,
   };

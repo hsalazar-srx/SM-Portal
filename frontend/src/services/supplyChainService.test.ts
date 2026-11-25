@@ -194,6 +194,48 @@ describe('supplyChainService.getTrend', () => {
   });
 });
 
+describe('supplyChainService.getPlannedBuys', () => {
+  it('asks for the planned buys of a division with the filters as query parameters, and can be cancelled', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, {
+      rows: [], total: 0, page: 1, pageSize: 50, windowDays: 14, liveAvailable: true, correlationId: 'c',
+    })));
+    const controller = new AbortController();
+
+    const page = await supplyChainService.getPlannedBuys({ division: 'D', withinWindowOnly: 'true' }, controller.signal);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toMatch(/\/supply-chain\/planned-buys$/);
+    expect(parsed.searchParams.get('withinWindowOnly')).toBe('true');
+    expect(init.credentials).toBe('include');
+    expect(init.signal).toBe(controller.signal);
+    expect(page.windowDays).toBe(14);
+  });
+
+  it('shows the server\'s own words when it refuses', async () => {
+    stubFetch(() => Promise.resolve(json(400, { code: 'PARAMETER_VALIDATION_FAILED', message: 'Division X has no PPW window configured' })));
+
+    await expect(supplyChainService.getPlannedBuys({ division: 'X' })).rejects.toThrow('Division X has no PPW window configured');
+  });
+});
+
+describe('supplyChainService.getPoActions', () => {
+  it('asks for the open PO lines of a division with the action codes, and returns the action types for the filter', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, {
+      rows: [], total: 0, page: 1, pageSize: 50, liveAvailable: true, correlationId: 'c',
+      actionTypes: [{ code: 'DEFER', name: 'Goods to be Deferred', hint: null }],
+    })));
+
+    const page = await supplyChainService.getPoActions({ division: 'D', actions: 'DEFER,CONFIRM' });
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toMatch(/\/supply-chain\/po-actions$/);
+    expect(parsed.searchParams.get('actions')).toBe('DEFER,CONFIRM');
+    expect(page.actionTypes[0].name).toBe('Goods to be Deferred');
+  });
+});
+
 describe('supplyChainService.getCategories', () => {
   it('returns the Category menu', async () => {
     const fetchMock = stubFetch(() => Promise.resolve(json(200, [{ name: 'Received', example: null }, { name: 'Expediting', example: 'DHL' }])));

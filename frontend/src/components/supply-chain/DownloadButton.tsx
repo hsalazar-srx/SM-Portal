@@ -1,88 +1,63 @@
 // src/components/supply-chain/DownloadButton.tsx
 // Uses skill: architecture/ui-ux-best-practices
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import supplyChainService from '@/services/supplyChainService';
 import { exportRowsToExcel } from '@/utils/exportToExcel';
-import { exportFileName, toExportRows } from './exportRows';
-import { fetchAllRows } from './fetchAllRows';
-import { formatNumber, lineCount } from './rowFormat';
-import { MAX_PAGE_SIZE, toRowsParams, type WorkbenchState } from './workbenchState';
+import type { ExportRow } from './exportRows';
+import { lineCount } from './rowFormat';
+
+/** What to download: the rows as the list shows them, and how to lay them out in the sheet. */
+export interface DownloadSource<T> {
+  /** Every row that matches the search and filters, in the order shown (not only the page on screen). */
+  rows: () => readonly T[];
+  toSheet: (rows: readonly T[]) => ExportRow[];
+  sheetName: string;
+  fileName: (now: Date) => string;
+  /** Said after a download made while MOVEX could not be read; null when that cannot happen. */
+  unavailableNote: string | null;
+}
 
 type Progress =
   | { kind: 'idle' }
-  | { kind: 'reading'; pagesRead: number; pages: number }
-  | { kind: 'waiting'; seconds: number }
   | { kind: 'building' }
-  | { kind: 'done'; lines: number; movexUnavailable: boolean }
+  | { kind: 'done'; lines: number }
   | { kind: 'failed'; message: string };
 
 /**
- * "Download Excel": every line of the current view (the cards and filters in force, in the order shown), not only the
- * page on screen. It reads the view page by page with progress and a Cancel button, then builds the file in the
- * browser. Nothing is downloaded if any page fails or the list changes while it is read. The PO status, ETA and
- * OK / NG in the file are the live values as of this moment, kept for up to a minute like the screen.
+ * "Download Excel": what the list shows, as Excel would save a filtered sheet: every matching row in the order shown,
+ * in the layout the list's old export had. The list is already in the browser, so nothing is fetched again.
  */
-export default function DownloadButton({ state, disabled }: { state: WorkbenchState; disabled: boolean }) {
+export default function DownloadButton<T>({
+  source, disabled, movexUnavailable,
+}: { source: DownloadSource<T>; disabled: boolean; movexUnavailable: boolean }) {
   const [progress, setProgress] = useState<Progress>({ kind: 'idle' });
-  const controller = useRef<AbortController | null>(null);
-
-  useEffect(() => () => controller.current?.abort(), []);
 
   async function download() {
-    const abort = new AbortController();
-    controller.current = abort;
-    setProgress({ kind: 'reading', pagesRead: 0, pages: 1 });
+    // Building a big file freezes the page for a moment: say so first, and let the message appear.
+    setProgress({ kind: 'building' });
+    await new Promise(resolve => setTimeout(resolve, 0));
     try {
-      const all = await fetchAllRows(
-        (page, signal) => supplyChainService.getRows(toRowsParams({ ...state, page, pageSize: MAX_PAGE_SIZE }), signal),
-        {
-          signal: abort.signal,
-          onProgress: (pagesRead, pages) => setProgress({ kind: 'reading', pagesRead, pages }),
-          onWait: ms => setProgress({ kind: 'waiting', seconds: Math.ceil(ms / 1000) }),
-        },
-      );
-      // Building a big file freezes the page for a moment: say so first, and let the message appear.
-      setProgress({ kind: 'building' });
-      await new Promise(resolve => setTimeout(resolve, 0));
-      exportRowsToExcel(toExportRows(all.rows), 'Workbench', exportFileName(new Date()));
-      setProgress({ kind: 'done', lines: all.rows.length, movexUnavailable: !all.liveAvailable });
+      const rows = source.rows();
+      exportRowsToExcel(source.toSheet(rows), source.sheetName, source.fileName(new Date()));
+      setProgress({ kind: 'done', lines: rows.length });
     } catch (err: unknown) {
-      setProgress(abort.signal.aborted
-        ? { kind: 'idle' }
-        : { kind: 'failed', message: err instanceof Error ? err.message : 'The download could not be prepared. Please try again.' });
+      setProgress({ kind: 'failed', message: err instanceof Error ? err.message : 'The file could not be built. Please try again.' });
     }
   }
 
-  const reading = progress.kind === 'reading' || progress.kind === 'waiting';
-  const working = reading || progress.kind === 'building';
-
   return (
     <div className="flex flex-wrap items-center gap-sm">
-      {progress.kind === 'reading' && (
-        <span role="status" className="text-xs text-text-weak">
-          Preparing the file: {formatNumber(progress.pagesRead)} of {formatNumber(progress.pages)} pages…
-        </span>
-      )}
-      {progress.kind === 'waiting' && (
-        <span role="status" className="text-xs text-text-weak">
-          The server asked for a pause (too many requests). Continuing in about {formatNumber(progress.seconds)} seconds…
-        </span>
-      )}
       {progress.kind === 'building' && <span role="status" className="text-xs text-text-weak">Building the file…</span>}
       {progress.kind === 'done' && (
         <span role="status" className="text-xs text-text-weak">
           Downloaded {lineCount(progress.lines)}.
-          {progress.movexUnavailable && ' MOVEX could not be read, so PO status, ETA and OK / NG show ? in the file.'}
+          {movexUnavailable && source.unavailableNote && ` ${source.unavailableNote}`}
         </span>
       )}
       {progress.kind === 'failed' && <span role="alert" className="text-xs text-error">{progress.message}</span>}
-
-      {reading ? (
-        <Button variant="tertiary" size="sm" onClick={() => controller.current?.abort()}>Cancel</Button>
-      ) : (
-        <Button variant="secondary" size="sm" onClick={() => void download()} disabled={disabled || working}>Download Excel</Button>
-      )}
+      <Button variant="secondary" size="sm" onClick={() => void download()} disabled={disabled || progress.kind === 'building'}>
+        Download Excel
+      </Button>
     </div>
   );
 }
