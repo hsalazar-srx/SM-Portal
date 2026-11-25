@@ -20,7 +20,17 @@ function domainLabel(domain: string): string {
 }
 
 function initialValues(report: ReportDefinition): Record<string, string> {
-  return Object.fromEntries(report.parameters.map(p => [p.name, p.defaultValue ?? '']));
+  const today = new Date();
+  const todayIso = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-');
+
+  return Object.fromEntries(report.parameters.map(p => [
+    p.name,
+    p.defaultValue ?? (p.type === 'date' ? todayIso : ''),
+  ]));
 }
 
 /** One form control per catalog parameter — no per-report code. */
