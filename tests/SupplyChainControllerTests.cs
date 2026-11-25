@@ -112,6 +112,8 @@ public class SupplyChainControllerTests
     [InlineData("summary")]
     [InlineData("trend")]
     [InlineData("categories")]
+    [InlineData("planned-buys")]
+    [InlineData("po-actions")]
     public async Task Read_WithNoRole_Is403_AndNothingLeavesThePortal(string resource)
     {
         var handler = Upstream();
@@ -127,6 +129,8 @@ public class SupplyChainControllerTests
         "rows" => c.Rows(),
         "summary" => c.Summary(),
         "trend" => c.Trend(),
+        "planned-buys" => c.PlannedBuys(),
+        "po-actions" => c.PoActions(),
         _ => c.Categories(),
     };
 
@@ -165,13 +169,52 @@ public class SupplyChainControllerTests
         var handler = Upstream();
 
         await Controller(handler, Manager(),
-            query: "?division=D&okNg=ng&card=noPo&sort=item&page=2&pageSize=50&refresh=true&bogus=1&_=123").Rows();
+            query: "?division=D&okNg=ng&card=noPo&sort=item&page=2&pageSize=50&refresh=true&all=true&bogus=1&_=123").Rows();
 
         var query = handler.LastRequest!.RequestUri!.Query;
-        foreach (var kept in new[] { "division=D", "okNg=ng", "card=noPo", "sort=item", "page=2", "pageSize=50", "refresh=true" })
+        foreach (var kept in new[] { "division=D", "okNg=ng", "card=noPo", "sort=item", "page=2", "pageSize=50", "refresh=true", "all=true" })
             Assert.Contains(kept, query);
         Assert.DoesNotContain("bogus", query);
         Assert.DoesNotContain("_=", query);
+    }
+
+    [Fact]
+    public async Task PlannedBuys_ForwardsItsFilters_AndTheRoleFromTheSignIn()
+    {
+        var handler = Upstream(body: """{"total":0,"rows":[]}""");
+
+        var result = await Controller(handler, Buyer(),
+            query: "?division=D&buyer=B1&search=x&category=Expediting&withinWindowOnly=true&sort=item&descending=true"
+                   + "&refresh=true&page=2&pageSize=50&all=true&actions=DEFER&bogus=1").PlannedBuys();
+
+        Assert.Equal(200, Outcome(result).Status);
+        var request = handler.LastRequest!;
+        Assert.EndsWith("/planned-buys", request.RequestUri!.AbsolutePath);
+        foreach (var kept in new[] { "division=D", "buyer=B1", "search=x", "category=Expediting", "withinWindowOnly=true",
+                     "sort=item", "descending=true", "refresh=true", "page=2", "pageSize=50", "all=true" })
+            Assert.Contains(kept, request.RequestUri.Query);
+        Assert.DoesNotContain("actions", request.RequestUri.Query);   // a po-actions filter, not this one's
+        Assert.DoesNotContain("bogus", request.RequestUri.Query);
+        Assert.Equal("buyer", request.Headers.GetValues("X-SC-Role").Single());
+    }
+
+    [Fact]
+    public async Task PoActions_ForwardsItsFilters_IncludingTheActionCodes()
+    {
+        var handler = Upstream(body: """{"total":0,"rows":[]}""");
+
+        await Controller(handler, Manager(),
+            query: "?division=L&actions=DEFER,CONFIRM&sort=newRequired&search=530&all=true&withinWindowOnly=true&bogus=1").PoActions();
+
+        var request = handler.LastRequest!;
+        Assert.EndsWith("/po-actions", request.RequestUri!.AbsolutePath);
+        Assert.Contains("division=L", request.RequestUri.Query);
+        Assert.Contains("all=true", request.RequestUri.Query);
+        Assert.Contains("actions=DEFER%2CCONFIRM", request.RequestUri.Query);
+        Assert.Contains("sort=newRequired", request.RequestUri.Query);
+        Assert.Contains("search=530", request.RequestUri.Query);
+        Assert.DoesNotContain("withinWindowOnly", request.RequestUri.Query);
+        Assert.DoesNotContain("bogus", request.RequestUri.Query);
     }
 
     [Fact]

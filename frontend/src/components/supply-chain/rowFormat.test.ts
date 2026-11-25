@@ -6,10 +6,22 @@ import {
   formatNumber,
   lineCount,
   okNgDisplay,
+  poActionVariant,
   poStatusText,
   updatedText,
   utcText,
 } from './rowFormat';
+
+describe('poActionVariant', () => {
+  it('marks what needs doing soonest in red and the quiet ones in grey', () => {
+    expect(poActionVariant('CANCEL')).toBe('error');
+    expect(poActionVariant('BRING_FORWARD')).toBe('error');
+    expect(poActionVariant('CONFIRM')).toBe('warning');
+    expect(poActionVariant('DEFER')).toBe('info');
+    expect(poActionVariant('NO_ACTION')).toBe('neutral');
+    expect(poActionVariant('NOTE_NO_ACTION')).toBe('neutral');
+  });
+});
 import type { LiveFields } from '@/services/supplyChainService';
 
 const live = (over: Partial<LiveFields> = {}): LiveFields =>

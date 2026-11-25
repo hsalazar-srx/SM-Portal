@@ -192,6 +192,9 @@ builder.Services.AddSingleton(sp =>
 //   - 60s timeout: the slowest read (the summary over every open line) takes ~2s normally and longer when MOVEX is slow.
 //   - No retry: an edit must never be sent twice, and a slow read must not multiply load on MOVEX.
 //     The circuit breaker alone stops hammering a service that is down.
+// The Workbench lists are loaded whole, so their answers are compressed (Supply Chain reads only).
+builder.Services.AddSupplyChainCompression();
+
 builder.Services.AddHttpClient<SupplyChainApiClient>(client =>
 {
     var baseUrl = EnsureTrailingSlash(reportingApiBaseUrl ?? "http://localhost:5052/");
@@ -251,6 +254,9 @@ if (app.Environment.IsDevelopment())
 }
 
 //app.UseHttpsRedirection();
+
+// Early, so it wraps the whole Supply Chain answer; a no-op for every other request.
+app.UseSupplyChainCompression();
 
 app.UseCors("AllowFrontend");
 

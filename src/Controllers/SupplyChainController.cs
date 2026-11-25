@@ -26,7 +26,10 @@ namespace MovexPortal.Controllers;
 ///         GET   /supply-chain/summary     → card counts and backlog per buyer
 ///         GET   /supply-chain/trend       → daily figures
 ///         GET   /supply-chain/categories  → the Category menu
-///         PATCH /supply-chain/entry       → change a line's Category, Details or Planners Notes (audited)
+///         GET   /supply-chain/planned-buys → PPW planned buys (live from MOVEX)
+///         GET   /supply-chain/po-actions  → open PO lines with the supplier action report's action (live from MOVEX)
+///         PATCH /supply-chain/entry       → change a row's Category, Details or Planners Notes (audited); the row is
+///                                           an MSP line, a planned buy (PPW|…) or an open PO line (PO|…)
 ///
 /// Reporting-Service's own explanations (400, 403, 404, 409 with who changed a field, 429 too many requests and
 /// 503 busy, both with Retry-After) pass through, because they are written for the person. Faults (a wrong key, a 500, no connection) become a
@@ -46,14 +49,25 @@ public class SupplyChainController(
     /// <summary>The query parameters forwarded to each read resource. Everything else is dropped.</summary>
     private static readonly IReadOnlyDictionary<string, string[]> ForwardedQuery = new Dictionary<string, string[]>
     {
+        // "all": the whole list as one page, which the Workbench filters and sorts in the browser like a spreadsheet.
         ["rows"] =
         [
             "division", "buyer", "type", "category", "search", "okNg", "card", "sort", "descending", "includeGone",
-            "refresh", "page", "pageSize",
+            "refresh", "page", "pageSize", "all",
         ],
         ["summary"] = ["division", "refresh"],
         ["trend"] = ["division", "weeks"],
         ["categories"] = [],
+        ["planned-buys"] =
+        [
+            "division", "buyer", "search", "category", "withinWindowOnly", "sort", "descending", "refresh", "page",
+            "pageSize", "all",
+        ],
+        ["po-actions"] =
+        [
+            "division", "buyer", "search", "category", "actions", "sort", "descending", "refresh", "page", "pageSize",
+            "all",
+        ],
     };
 
     /// <summary>The entry fields whose names are recorded in the audit log (their values never are).</summary>
@@ -78,6 +92,12 @@ public class SupplyChainController(
 
     [HttpGet("categories")]
     public Task<IActionResult> Categories(CancellationToken cancellationToken = default) => ReadAsync("categories", cancellationToken);
+
+    [HttpGet("planned-buys")]
+    public Task<IActionResult> PlannedBuys(CancellationToken cancellationToken = default) => ReadAsync("planned-buys", cancellationToken);
+
+    [HttpGet("po-actions")]
+    public Task<IActionResult> PoActions(CancellationToken cancellationToken = default) => ReadAsync("po-actions", cancellationToken);
 
     [HttpPatch("entry")]
     public async Task<IActionResult> PatchEntry([FromBody] JsonElement body, CancellationToken cancellationToken = default)

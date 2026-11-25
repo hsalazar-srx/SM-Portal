@@ -31,6 +31,8 @@ export function toExportRows(rows: readonly WorkbenchRow[]): ExportRow[] {
     'Requested': r.live.requestedDate ?? '',
     'ETA (confirmed)': blank(etaText(r.live)),
     'OK / NG': okNgDisplay(r.okNg).label,
+    'PO action': r.poAction?.actionName ?? '',
+    'New required (MRP)': r.poAction?.newRequiredDate ?? '',
     'Category': r.entry.category ?? '',
     'Details / Issue': r.entry.details ?? '',
     'Planners Notes': r.entry.plannersNotes ?? '',
