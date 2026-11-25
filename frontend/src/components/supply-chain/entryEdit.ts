@@ -2,16 +2,34 @@
 // Uses skill: architecture/ui-ux-best-practices
 import {
   EntryConflictError,
+  type Category,
+  type CategoryView,
   type EntryField,
   type EntryRequest,
   type LineEntry,
   type SupplyChainRole,
-  type WorkbenchRow,
 } from '@/services/supplyChainService';
 import { formatNumber, shortUser, utcText } from './rowFormat';
 
+/**
+ * Any row a person can write against: an MSP line, a PPW planned buy or an open PO line. They differ in their
+ * columns but share a key and an entry, and are saved the same way.
+ */
+export interface EntryRow {
+  lineKey: string;
+  entry: LineEntry;
+}
+
 /** Reporting-Service refuses longer text (LineEntryService.MaxTextLength). */
 export const MAX_TEXT_LENGTH = 1000;
+
+/**
+ * The menu entries a list offers. Reporting-Service refuses a category not meant for the row's list, so the menu shows
+ * only those. An entry without views (an older server) is offered everywhere.
+ */
+export function categoriesFor(categories: readonly Category[], view: CategoryView): Category[] {
+  return categories.filter(c => !c.views || c.views.includes(view));
+}
 
 /**
  * Which fields a role may change. Reporting-Service is the authority (SupplyChainPermissions) and refuses the rest
@@ -123,7 +141,7 @@ const isNewer = (candidate: string | null, current: string | null) =>
  * newer) is taken: two cells of one line can save at the same time, and the answer to the first must not undo the
  * second. The same list comes back if the line is not on this page.
  */
-export function withEntry(rows: WorkbenchRow[], lineKey: string, field: EntryField, saved: LineEntry): WorkbenchRow[] {
+export function withEntry<T extends EntryRow>(rows: T[], lineKey: string, field: EntryField, saved: LineEntry): T[] {
   if (!rows.some(r => r.lineKey === lineKey)) return rows;
   return rows.map(r => {
     if (r.lineKey !== lineKey) return r;

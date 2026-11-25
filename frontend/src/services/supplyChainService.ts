@@ -110,6 +110,124 @@ export interface WorkbenchRow {
   live: LiveFields;
   /** "OK" or "NG", or null when it cannot be known (MOVEX unreachable and the line is not Received). */
   okNg: 'OK' | 'NG' | null;
+  /**
+   * The weekly supplier action report's action for the line's PO line, when that line is open; null otherwise.
+   * Absent from a Reporting-Service older than the field, which reads as "no action".
+   */
+  poAction?: MspRowPoAction | null;
+}
+
+/** The six actions of the weekly supplier action report. Fixed, not configurable (2026-11-23). */
+export type PoActionCode = 'CANCEL' | 'CONFIRM' | 'DEFER' | 'BRING_FORWARD' | 'NO_ACTION' | 'NOTE_NO_ACTION';
+
+/** The supplier report's action shown on an MSP row. */
+export interface MspRowPoAction {
+  action: PoActionCode;
+  /** The action in the supplier report's own words. */
+  actionName: string;
+  /** MRP's new required date (ISO), or null. */
+  newRequiredDate: string | null;
+  /** The report's "Action message (AM)" column: B7, B3, B1 or null. */
+  reportAm: string | null;
+  /** How many more MRP entries MOVEX holds for the line; the earliest is the one shown. */
+  otherMrpEntries: number;
+}
+
+/**
+ * One PPW planned buy (Stargile's PPW columns), the customers whose open MOs use the item, and the note kept against
+ * its warehouse + item. `withinWindow` is false for a buy shown only because a long-window customer needs it.
+ * Dates are ISO dates or null.
+ */
+export interface PlannedBuyRow {
+  lineKey: string;
+  division: string;
+  facility: string;
+  warehouse: string;
+  item: string;
+  itemName: string | null;
+  planOrder: number;
+  planSub: number;
+  planSub2: number;
+  actionMessage: string | null;
+  shortageQty: number | null;
+  planDate: string | null;
+  releaseDate: string | null;
+  planQty: number | null;
+  status: string | null;
+  warningMessage: string | null;
+  supplier: string | null;
+  supplierName: string | null;
+  ourReference: string | null;
+  currency: string | null;
+  purchasePrice: number | null;
+  goodsReceivingMethod: string | null;
+  alternatePlanDate: string | null;
+  costPrice: number | null;
+  externalInstruction: string | null;
+  mpn: string | null;
+  text: string | null;
+  buyer: string | null;
+  customers: string[];
+  longWindowCustomer: string | null;
+  withinWindow: boolean;
+  entry: LineEntry;
+}
+
+/** A page of planned buys. `windowDays` is the division's window; `liveAvailable` false means MOVEX could not be read. */
+export interface PlannedBuysPage {
+  rows: PlannedBuyRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  windowDays: number;
+  liveAvailable: boolean;
+  correlationId: string;
+}
+
+/** One open PO line with the supplier action report's action and the note kept against the PO line. */
+export interface PoActionRow {
+  lineKey: string;
+  poLine: string;
+  warehouse: string;
+  facility: string;
+  item: string;
+  itemDescription: string | null;
+  orderQty: number | null;
+  receivedQty: number | null;
+  status: string | null;
+  orderSent: string | null;
+  requestedDate: string | null;
+  confirmedDate: string | null;
+  newRequiredDate: string | null;
+  devConfirmDate: string | null;
+  buyer: string | null;
+  supplier: string | null;
+  /** The supplier's name; absent from a Reporting-Service older than the field. */
+  supplierName?: string | null;
+  workingDays: number | null;
+  action: PoActionCode;
+  actionName: string;
+  reportAm: string | null;
+  mrpActionMessage: string | null;
+  otherMrpEntries: number;
+  entry: LineEntry;
+}
+
+/** An action the Open PO list can be filtered by, in the supplier report's order. */
+export interface PoActionType {
+  code: PoActionCode;
+  name: string;
+  hint: string | null;
+}
+
+export interface PoActionsPage {
+  rows: PoActionRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  actionTypes: PoActionType[];
+  liveAvailable: boolean;
+  correlationId: string;
 }
 
 /** A page of rows. `total` counts every matching line across pages. */
@@ -171,10 +289,18 @@ export interface Trend {
   correlationId: string;
 }
 
-/** One entry of the Category menu. */
+/** The Workbench lists a Category entry can be offered on: MSP lines, PPW planned buys, open PO lines. */
+export type CategoryView = 'msp' | 'ppw' | 'po';
+
+/**
+ * One entry of the Category menu, with the lists it is offered on: each list has its own reasons (the MSP workbook's
+ * Category Menu, the PPW KPI reason codes, the OPO PPC reason codes). Absent from an older Reporting-Service, which
+ * had one menu for every list.
+ */
 export interface Category {
   name: string;
   example: string | null;
+  views?: CategoryView[];
 }
 
 /**
@@ -239,6 +365,16 @@ class SupplyChainService {
   /** The daily figures behind the Dashboard's trend. `params`: division, and weeks (1 to 52). */
   getTrend(params: Record<string, string>): Promise<Trend> {
     return this.get('trend', params);
+  }
+
+  /** One page of PPW planned buys, read live from MOVEX. `params`: see plannedBuysState.toPlannedBuysParams. */
+  getPlannedBuys(params: Record<string, string>, signal?: AbortSignal): Promise<PlannedBuysPage> {
+    return this.get('planned-buys', params, signal);
+  }
+
+  /** One page of open PO lines with their action, read live from MOVEX. `params`: see poActionsState.toPoActionsParams. */
+  getPoActions(params: Record<string, string>, signal?: AbortSignal): Promise<PoActionsPage> {
+    return this.get('po-actions', params, signal);
   }
 
   /** The Category menu, in the order managers set. */

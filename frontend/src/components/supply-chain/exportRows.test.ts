@@ -19,9 +19,22 @@ describe('toExportRows', () => {
 
     expect(Object.keys(first)).toEqual([
       'Buyer', 'MO', 'MO start', 'Item', 'Description', 'Supplier', 'Customer', 'Type', 'Status', 'Gone from MSP',
-      'PO line', 'PO status', 'Req qty', 'Requested', 'ETA (confirmed)', 'OK / NG',
+      'PO line', 'PO status', 'Req qty', 'Requested', 'ETA (confirmed)', 'OK / NG', 'PO action', 'New required (MRP)',
       'Category', 'Details / Issue', 'Planners Notes', 'Updated by', 'Updated (UTC)',
     ]);
+  });
+
+  it('writes the supplier report\'s action for an open PO line, and leaves it empty for the rest', () => {
+    const withAction = row({
+      poAction: { action: 'DEFER', actionName: 'Goods to be Deferred', newRequiredDate: '2027-02-22', reportAm: 'B1', otherMrpEntries: 0 },
+    });
+
+    const [deferred, none] = toExportRows([withAction, row({ poAction: null })]);
+
+    expect(deferred['PO action']).toBe('Goods to be Deferred');
+    expect(deferred['New required (MRP)']).toBe('2027-02-22');
+    expect(none['PO action']).toBe('');
+    expect(none['New required (MRP)']).toBe('');
   });
 
   it('keeps the quantity a number, so Excel can add it up', () => {

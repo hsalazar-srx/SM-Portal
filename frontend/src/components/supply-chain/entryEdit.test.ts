@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildEntryRequest,
+  categoriesFor,
   conflictStatus,
   editableFields,
   failureStatus,
@@ -13,10 +14,24 @@ import {
   textProblem,
   withEntry,
 } from './entryEdit';
-import { EntryConflictError, type LineEntry, type WorkbenchRow } from '@/services/supplyChainService';
+import { EntryConflictError, type Category, type LineEntry, type WorkbenchRow } from '@/services/supplyChainService';
 
 const entry = (over: Partial<LineEntry> = {}): LineEntry =>
   ({ category: null, details: null, plannersNotes: null, updatedBy: null, updatedUtc: null, ...over });
+
+describe('categoriesFor', () => {
+  const menu: Category[] = [
+    { name: 'Received', example: null, views: ['msp'] },
+    { name: 'Customer Supply', example: null, views: ['msp', 'ppw', 'po'] },
+    { name: 'Executed', example: null, views: ['po'] },
+    { name: 'From an older server', example: null },
+  ];
+
+  it('offers each list only the entries meant for it, in menu order', () => {
+    expect(categoriesFor(menu, 'po').map(c => c.name)).toEqual(['Customer Supply', 'Executed', 'From an older server']);
+    expect(categoriesFor(menu, 'msp').map(c => c.name)).toEqual(['Received', 'Customer Supply', 'From an older server']);
+  });
+});
 
 describe('editableFields', () => {
   // Reporting-Service is the authority (SupplyChainPermissions). This only decides which cells to draw as editable,

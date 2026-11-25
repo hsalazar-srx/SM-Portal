@@ -32,6 +32,8 @@ public class SupplyChainApiClientTests
     [InlineData("summary")]
     [InlineData("trend")]
     [InlineData("categories")]
+    [InlineData("planned-buys")]
+    [InlineData("po-actions")]
     public async Task Get_ReachesTheWorkbenchResource(string resource)
     {
         var handler = new FakeHandler(_ => Json(HttpStatusCode.OK, "{}"));

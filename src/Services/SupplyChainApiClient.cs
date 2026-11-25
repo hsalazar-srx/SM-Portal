@@ -27,7 +27,7 @@ public class SupplyChainApiClient(HttpClient httpClient, ILogger<SupplyChainApiC
 
     /// <summary>The read resources a browser may reach. The sync endpoint is deliberately not among them.</summary>
     public static readonly IReadOnlySet<string> ReadResources =
-        new HashSet<string>(StringComparer.Ordinal) { "rows", "summary", "trend", "categories" };
+        new HashSet<string>(StringComparer.Ordinal) { "rows", "summary", "trend", "categories", "planned-buys", "po-actions" };
 
     /// <summary>
     /// The circuit breaker the client is registered with (Program.cs). No retry: see the registration.
