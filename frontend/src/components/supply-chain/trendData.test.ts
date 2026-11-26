@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  axisTicks, changeAt, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelSide, metricValue, rangeChanges,
-  rangeNotice, readout, toChartData, TREND_METRICS,
+  axisTicks, changeAt, crossesYear, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelSide, metricValue,
+  rangeChanges, rangeNotice, readout, toChartData, TREND_DEFAULT_WEEKS, TREND_METRICS, TREND_WEEK_OPTIONS,
 } from './trendData';
 import type { TrendDay } from '@/services/supplyChainService';
 
@@ -64,6 +64,28 @@ describe('formatDay and isoDayOf', () => {
   it('turns a chart position back into the day it stands for, whatever the time zone', () => {
     expect(isoDayOf(Date.UTC(2026, 10, 13))).toBe('2026-11-13');
     expect(formatDay(isoDayOf(Date.UTC(2026, 0, 5)))).toBe('5 Jan');
+  });
+
+  it('adds the year when asked, so a year-long axis does not show "27 Nov" at both ends', () => {
+    expect(formatDay('2025-11-27', true)).toBe('27 Nov 2025');
+    expect(formatDay('2026-11-26', true)).toBe('26 Nov 2026');
+  });
+});
+
+describe('crossesYear', () => {
+  it('is true only when the days shown run over a year end', () => {
+    expect(crossesYear([day('2025-11-27', 1), day('2026-11-26', 1)])).toBe(true);
+    expect(crossesYear([day('2026-01-05', 1), day('2026-11-26', 1)])).toBe(false);
+    expect(crossesYear([day('2026-11-26', 1)])).toBe(false);
+    expect(crossesYear([])).toBe(false);
+  });
+});
+
+describe('TREND_WEEK_OPTIONS', () => {
+  it('reaches back the 52 weeks the trend API serves and the backfill fills, and opens at 8', () => {
+    expect(TREND_WEEK_OPTIONS).toEqual([4, 8, 12, 26, 52]);
+    expect(TREND_WEEK_OPTIONS).toContain(TREND_DEFAULT_WEEKS);
+    expect(TREND_DEFAULT_WEEKS).toBe(8);
   });
 });
 
@@ -146,6 +168,13 @@ describe('describeTrend', () => {
     const days = [day('2026-11-09', 1, { ng: 40 }), day('2026-11-13', 1, { ng: 5844 })];
 
     expect(describeTrend(days, 'ng')).toBe('NG from 9 Nov to 13 Nov, 2 days with figures. Latest: 5,844 on 13 Nov.');
+  });
+
+  it('gives the years when the days run over a year end', () => {
+    const days = [day('2025-11-27', 1, { ng: 10 }), day('2026-11-26', 1, { ng: 20 })];
+
+    expect(describeTrend(days, 'ng'))
+      .toBe('NG from 27 Nov 2025 to 26 Nov 2026, 2 days with figures. Latest: 20 on 26 Nov 2026.');
   });
 
   it('says so for one day, and for none', () => {
