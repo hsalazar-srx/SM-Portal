@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 import type { TrendDay } from '@/services/supplyChainService';
 import { DASH, formatNumber } from './rowFormat';
 import {
-  axisTicks, changeAt, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelOf, labelSide, rangeChanges, readout,
-  toChartData, TREND_CHART_HEIGHT, type TrendMetric,
+  axisTicks, changeAt, crossesYear, describeChange, describeTrend, findDay, formatDay, isoDayOf, labelOf, labelSide,
+  rangeChanges, readout, toChartData, TREND_CHART_HEIGHT, type TrendMetric,
 } from './trendData';
 
 // The portal's own tokens, so the chart follows light and dark with the rest of the page. Marks wear the series
@@ -67,6 +67,7 @@ export default function TrendChart({
   const changes = useMemo(() => rangeChanges(days), [days]);
   const times = useMemo(() => data.map(p => p.time), [data]);
   const lone = times.length === 1;
+  const withYear = useMemo(() => crossesYear(days), [days]);
   const dot = { r: 4, fill: SERIES, stroke: SURFACE, strokeWidth: 2 };
 
   return (
@@ -81,7 +82,7 @@ export default function TrendChart({
             scale="time"
             domain={lone ? [times[0] - DAY_MS, times[0] + DAY_MS] : ['dataMin', 'dataMax']}
             ticks={axisTicks(times)}
-            tickFormatter={(t: number) => formatDay(isoDayOf(t))}
+            tickFormatter={(t: number) => formatDay(isoDayOf(t), withYear)}
             tick={AXIS_TEXT}
             tickLine={false}
             axisLine={{ stroke: GRID }}
