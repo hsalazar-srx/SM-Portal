@@ -76,6 +76,8 @@ Check the portal's **startup output** first. A healthy start prints
 | Local report shows different data than UAT | Reporting-Service defaults to **company 300** in Development (UAT and production use 100) | Choose Company 100 on the form, or pass `companyCode`. The workbook's **Assumptions** sheet states the company used |
 | `dotnet` build fails: *file is locked by Reporting.Api / MovexPortal.API* | An instance is already running from the same folder | Stop it, or build elsewhere: `dotnet test tests -o <other folder>` |
 | Port 5050 already in use | The portal's port is fixed in `Program.cs`; only one backend can run at a time | Stop the other instance |
+| Supply Chain: **PPW Planned Buys** and **Open PO Actions** fail, MSP lines load | Reporting-Service is on a branch older than the portal's: it has no `planned-buys` / `po-actions` (Workbench release of 2026-11-25) | Run both repositories from matching branches (e.g. both `master` after the Workbench merge), then restart Reporting-Service |
+| Reporting-Service log: `Workbench database … is schema version 2; this build knows only up to 1` | A newer build upgraded the local Workbench data file; an older one is running now | Run the newer branch. To run an older one, point `WorkbenchSync:DatabasePath` at a separate copy (Reporting-Service `docs/SETUP.md`) |
 
 ---
 

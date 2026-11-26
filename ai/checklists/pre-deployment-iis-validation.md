@@ -254,6 +254,11 @@ Reference: `ai/memory/06-deployment-lessons-learned.md` Issue #7 | Vault: `runbo
   - [ ] Rollback time estimate: _____ minutes
   - [ ] Owner: _______________
 
+- [ ] **Downstream services are ready** (the portal only proxies to them)
+  - [ ] Reporting-Service deployed first and its smoke tests passed (its `ai/checklists/pre-deployment.md` 1.5)
+  - [ ] Supply Chain Workbench release (2026-11-25 or later): Reporting-Service answers `planned-buys` and
+        `po-actions` with `liveAvailable: true` (its `docs/runbooks/uat-deployment.md` 7d.4)
+
 - [ ] **Communication is ready**
   - [ ] Notification scheduled to stakeholders
   - [ ] Support team notified
@@ -285,6 +290,10 @@ Reference: `ai/memory/06-deployment-lessons-learned.md` Issue #7 | Vault: `runbo
   Invoke-WebRequest -Uri "https://api.local/api/endpoints" -UseDefaultCredentials
   # Should return: 200 OK with JSON list
   ```
+
+- [ ] **Supply Chain Workbench loads all three lists**
+  - [ ] Supply Chain → Workbench: MSP lines, PPW planned buys and Open PO actions each load (runbook 1b)
+  - [ ] DevTools → Network: the list requests carry `Content-Encoding: br` (HTTPS) or `gzip` (HTTP)
 
 ### Log Validation
 
