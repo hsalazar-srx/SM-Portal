@@ -34,6 +34,12 @@ SM-Portal is a **full-stack application** with two separate build processes:
 3. Build frontend: `npm install && npm run build`
 4. Deploy both to IIS (integrated or separate)
 
+**Deploy Reporting-Service first.** The Reports and Supply Chain pages are proxies to Reporting-Service
+(`ReportingApi:BaseUrl`, `ReportingApi:ApiKey`). Since 2026-11-25 the Supply Chain Workbench's PPW Planned Buys and
+Open PO Actions views need Reporting-Service's `planned-buys` and `po-actions` endpoints and its Workbench data file at
+schema 2. A portal deployed ahead of that release shows those two views as failed, while MSP lines still load.
+Reporting-Service's steps are in its `docs/runbooks/uat-deployment.md`, Section 7d.
+
 ---
 
 ## 📋 Table of Contents
@@ -1498,6 +1504,8 @@ If you prefer to use the IIS Manager graphical interface instead of PowerShell, 
 3. **Compression** (if not already configured):
    - In right panel, right-click → **Open Feature**
    - Enable both **Static** and **Dynamic** compression
+   - Optional for the Supply Chain lists: the portal compresses its own `GET /supply-chain/*` answers (Brotli, else
+     gzip; `src/Middleware/SupplyChainCompression.cs`), and IIS leaves an answer that is already encoded alone.
    - Click back to go to HTTP Response Headers
 4. **Add Custom Headers** (Security):
    - Right panel → **Add...**
@@ -1868,6 +1876,20 @@ try {
   Write-Host "✗ Health check failed: $_" -ForegroundColor Red
 }
 ```
+
+### 1b. Supply Chain Workbench (when Reporting-Service has the Workbench)
+
+Signed in as someone in `pur-manager` or `pur-admin`, open **Supply Chain → Workbench** and switch between
+**MSP lines**, **PPW planned buys** and **Open PO actions**:
+
+- Each list loads whole (the row count shows the full list) and every column header sorts and filters.
+- The Category dropdown offers each list's own reasons.
+- In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true`, `planned-buys`,
+  `po-actions`) shows `Content-Encoding: br` over HTTPS, or `gzip` over plain HTTP (browsers offer Brotli on HTTPS
+  only). Either means the list is compressed; no `Content-Encoding` means it is not. UAT, 2026-11-26: `gzip`.
+
+If PPW or Open PO fails while MSP lines load, Reporting-Service is older than the portal; see its
+`docs/runbooks/TROUBLESHOOTING.md`, "PPW Planned Buys or Open PO Actions Fail While MSP Lines Load".
 
 ### 2. Authentication Test (Windows AD)
 
