@@ -10,6 +10,13 @@ export type TrendMetric = 'openLines' | TrendCardKey;
 /** The height of the chart, in pixels. The page reserves the same room while the chart loads. */
 export const TREND_CHART_HEIGHT = 260;
 
+/**
+ * How far back the trend can be shown, in weeks. 52 is the most the trend API serves and what the backfill fills
+ * (`weeks` 1 to 52); without it a backfilled year was stored but never shown (UAT, 2026-11-26: 257 days on file).
+ */
+export const TREND_WEEK_OPTIONS = [4, 8, 12, 26, 52] as const;
+export const TREND_DEFAULT_WEEKS = 8;
+
 /** Open lines, then every card the daily figures keep (all but "Gone from MSP"), named and ordered as the cards are. */
 export const TREND_METRICS: readonly { key: TrendMetric; label: string }[] = [
   { key: 'openLines', label: 'Open lines' },
@@ -62,10 +69,15 @@ export function axisTicks(times: readonly number[]): number[] {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-/** "13 Nov". */
-export function formatDay(date: string): string {
-  const [, month, day] = date.split('-').map(Number);
-  return `${day} ${MONTHS[month - 1]}`;
+/** "13 Nov", or "13 Nov 2026" with the year. */
+export function formatDay(date: string, withYear = false): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return withYear ? `${day} ${MONTHS[month - 1]} ${year}` : `${day} ${MONTHS[month - 1]}`;
+}
+
+/** Whether the days run over a year end, so a date without its year would be ambiguous. Days are oldest first. */
+export function crossesYear(days: readonly TrendDay[]): boolean {
+  return days.length > 1 && days[0].date.slice(0, 4) !== days[days.length - 1].date.slice(0, 4);
 }
 
 /** The ISO date a chart position (midnight UTC) stands for. */
@@ -176,6 +188,7 @@ export function describeTrend(days: readonly TrendDay[], metric: TrendMetric): s
   const notice = rangeNotice(rangeChanges(days));
   const rangeSentence = notice ? ` ${notice}` : '';
   if (days.length === 1) return `${label} on ${formatDay(days[0].date)}, ${count}. Latest: ${latestFigure}.${rangeSentence}`;
-  return `${label} from ${formatDay(days[0].date)} to ${formatDay(days[days.length - 1].date)}, ${count}. `
-    + `Latest: ${latestFigure} on ${formatDay(latest.date)}.${rangeSentence}`;
+  const withYear = crossesYear(days);
+  return `${label} from ${formatDay(days[0].date, withYear)} to ${formatDay(days[days.length - 1].date, withYear)}, ${count}. `
+    + `Latest: ${latestFigure} on ${formatDay(latest.date, withYear)}.${rangeSentence}`;
 }

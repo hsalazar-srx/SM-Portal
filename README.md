@@ -27,6 +27,7 @@ Every system Scanfil APAC operates is a candidate integration. The portal provid
 | **M3 MOVEX** | Infor M3 ERP | `/endpoints` — generic executor | Framework live, socket adapter in progress |
 | **MyInvois-Service** | LHDN e-Invoicing | `/invoices` — AP/AR extract, Excel export | Live |
 | **Reporting-Service** | RBA / BI | `/exchange-rates` — daily SPOT rates | Live |
+| **Reporting-Service** | Supply Chain Workbench | `/supply-chain` — MSP lines, PPW planned buys, Open PO actions; buyer entries; Dashboard | UAT |
 | **Active Directory** | SRXGLOBAL.COM | Windows Auth + RBAC | Live |
 | **Audit Log** | ISO 27001 | All operations, risk-tiered retention | Live |
 
@@ -45,6 +46,7 @@ Every system Scanfil APAC operates is a candidate integration. The portal provid
 | React 18 + shadcn/ui + Tailwind CSS — modern, responsive UI | Live |
 | IIS deployment — frontend SPA + backend API, two pools | Live |
 | Polly resilience — retry + circuit breaker on all downstream calls | Live |
+| Supply Chain Workbench — three lists with Excel-style column filters and sort, Category / Details / Planners Notes stored once | UAT |
 
 **Coming Phase 2 (Q2 2026):** Reporting portal (Cost, Finance, Inventory reports), M3 socket adapter, execution dashboard, audit log viewer.
 
@@ -161,6 +163,13 @@ resolves AD group names once, at startup:
 If the tile stays disabled, or you were only just added to `grp-fin-manager`, see
 **[docs/REPORTS_LOCAL_DEVELOPMENT.md](docs/REPORTS_LOCAL_DEVELOPMENT.md)** — it explains which parts of
 the order are hard requirements, the stale-Windows-sign-in gotcha, and a symptom-to-fix table.
+
+### Running the Supply Chain Workbench locally
+
+Same order as Reports, with Reporting-Service's `WorkbenchSync:DatabasePath` set (its `docs/SETUP.md`). Run both
+repositories from **matching branches**: the PPW Planned Buys and Open PO Actions views need Reporting-Service's
+`planned-buys` and `po-actions` (Workbench release of 2026-11-25). Access comes from `pur-buyer`, `pur-manager` or
+`pur-admin` (`config/rbac-config.json`). Symptoms and fixes are in the same troubleshooting table.
 
 ---
 
@@ -306,6 +315,8 @@ SM-Portal/
 5. Controller routes must NOT include the `/api` sub-app prefix
 6. IIS URL Rewrite Module 2.1 must be installed
 7. `MyInvoisApi:ApiKey` and `ReportingApi:ApiKey` must be in `secrets.json` before startup
+8. **Deploy Reporting-Service before the portal.** Reports and Supply Chain are proxies to it; a portal ahead of it
+   shows the newer Supply Chain views as failed (see [docs/runbooks/IIS_DEPLOYMENT_RUNBOOK.md](docs/runbooks/IIS_DEPLOYMENT_RUNBOOK.md), Deployment Overview)
 
 ---
 
@@ -348,7 +359,7 @@ See [ai/memory/07-product-roadmap.md](ai/memory/07-product-roadmap.md) for the f
 |---|---|---|
 | MOVEX REST API | `c:\Projects\MOVEX\API-Integration\movex-rest-api` | M3 MI transaction layer |
 | MyInvois-Service | `c:\Projects\MyInvois-Service` | LHDN e-invoicing proxy target |
-| Reporting-Service | `c:\Projects\Reporting-Service` | Reports and exchange rates proxy target |
+| Reporting-Service | `c:\Projects\Reporting-Service` | Reports, exchange rates and Supply Chain Workbench proxy target (Workbench docs: `docs/supply-chain/`) |
 | WMS | `c:\Projects\WMS` | Phase 3 integration target |
 | MMES | `c:\Projects\MMES` | Phase 3 integration target |
 | MAS Framework | `c:\Projects\.github` | Skills, agent registry, governance |

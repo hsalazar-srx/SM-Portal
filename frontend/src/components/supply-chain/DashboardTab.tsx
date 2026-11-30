@@ -9,16 +9,16 @@ import { Caption } from '@/components/ui/typography';
 import supplyChainService, { type Summary, type Trend } from '@/services/supplyChainService';
 import BacklogTable from './BacklogTable';
 import TrendTable from './TrendTable';
-import { labelOf, rangeChanges, rangeNotice, TREND_CHART_HEIGHT, TREND_METRICS, type TrendMetric } from './trendData';
+import {
+  labelOf, rangeChanges, rangeNotice, TREND_CHART_HEIGHT, TREND_DEFAULT_WEEKS, TREND_METRICS, TREND_WEEK_OPTIONS,
+  type TrendMetric,
+} from './trendData';
 import WorkbenchCards from './WorkbenchCards';
 import { DEFAULT_DIVISION, type WorkbenchPreset } from './workbenchState';
 
 // The chart library is the heaviest thing on the page and only this tab uses it: load it when the tab opens, so the
 // Workbench itself is no bigger or slower for having a Dashboard.
 const TrendChart = lazy(() => import('./TrendChart'));
-
-const WEEK_OPTIONS = [4, 8, 12, 26] as const;
-const DEFAULT_WEEKS = 8;
 
 type View = 'chart' | 'table';
 
@@ -64,7 +64,7 @@ function Segmented<T extends string | number>({
   );
 }
 
-const WEEK_CHOICES = WEEK_OPTIONS.map(w => ({ value: w as number, label: `${w} weeks` }));
+const WEEK_CHOICES = TREND_WEEK_OPTIONS.map(w => ({ value: w as number, label: `${w} weeks` }));
 const VIEW_CHOICES: readonly { value: View; label: string }[] = [
   { value: 'chart', label: 'Chart' },
   { value: 'table', label: 'Table' },
@@ -85,7 +85,7 @@ export default function DashboardTab({ onOpen }: { onOpen: (preset: WorkbenchPre
   const [trendError, setTrendError] = useState<string | null>(null);
   const [trendLoading, setTrendLoading] = useState(true);
   const [metric, setMetric] = useState<TrendMetric>('ng');
-  const [weeks, setWeeks] = useState<number>(DEFAULT_WEEKS);
+  const [weeks, setWeeks] = useState<number>(TREND_DEFAULT_WEEKS);
   const [view, setView] = useState<View>('chart');
   const latestTrend = useRef(0);
 
