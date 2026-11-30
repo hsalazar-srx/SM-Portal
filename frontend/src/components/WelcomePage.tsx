@@ -9,17 +9,22 @@ import { H2, Display, Body, Code } from '@/components/ui/typography';
 import { useEffect, useState } from 'react';
 import reportService from '@/services/reportService';
 import supplyChainService from '@/services/supplyChainService';
+import { isTestAccount } from '@/services/authService';
 
 export default function WelcomePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  // Supply-Chain-only people get Supply Chain and Reports; test accounts Supply Chain only. The portal enforces both.
+  const testAccount = isTestAccount(user);
+  const supplyChainOnly = user?.supplyChainOnly === true;
 
   // Reports tile is enabled only for users whose AD groups grant a report role.
   // The server enforces this too — this only avoids offering a page that would be empty.
   const [canAccessReports, setCanAccessReports] = useState(false);
   useEffect(() => {
+    if (testAccount) return;
     reportService.canAccess().then(setCanAccessReports).catch(() => setCanAccessReports(false));
-  }, []);
+  }, [testAccount]);
 
   // Supply Chain tile: enabled only for people who hold a Workbench role (buyer, planner or manager).
   // Same idea as Reports: the server enforces it, this only avoids offering a page that would say "no access".
@@ -75,7 +80,7 @@ export default function WelcomePage() {
               kind="success" 
               title="✅ Authentication Successful"
             >
-              You are authenticated via <strong>Windows AD</strong> as <Code>{user.identity}</Code>
+              You are authenticated via <strong>{testAccount ? 'a UAT test account' : 'Windows AD'}</strong> as <Code>{user.identity}</Code>
             </Alert>
           </div>
         </section>
@@ -126,21 +131,21 @@ export default function WelcomePage() {
                   desc: 'View AP and AR invoices from MOVEX DB2',
                   icon: '🧾',
                   path: '/invoices',
-                  disabled: false,
+                  disabled: supplyChainOnly,
                 },
                 {
                   title: 'Exchange Rates',
                   desc: 'SPOT FX rates against AUD by date — sourced from RBA',
                   icon: '💱',
                   path: '/exchange-rates',
-                  disabled: false,
+                  disabled: supplyChainOnly,
                 },
                 {
                   title: 'Reports',
                   desc: 'Download live MOVEX reports as Excel — Inventory List and more',
                   icon: '📑',
                   path: '/reports',
-                  disabled: !canAccessReports,
+                  disabled: testAccount || !canAccessReports,
                 },
                 {
                   title: 'Supply Chain Workbench',

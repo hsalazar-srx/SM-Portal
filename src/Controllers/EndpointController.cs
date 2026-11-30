@@ -146,9 +146,9 @@ public class EndpointController : ControllerBase
     /// <summary>
     /// Get endpoint definition by ID.
     /// Route: GET /api/endpoints/{id}
+    /// Signed-in users only (the class's [Authorize]): with test users on, IIS lets anonymous requests through.
     /// </summary>
     [HttpGet("{id}")]
-    [AllowAnonymous]
     public async Task<IActionResult> GetEndpointDefinition([FromRoute] string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -171,9 +171,9 @@ public class EndpointController : ControllerBase
     /// <summary>
     /// List all available endpoints.
     /// Route: GET /api/endpoints
+    /// Signed-in users only (the class's [Authorize]): with test users on, IIS lets anonymous requests through.
     /// </summary>
     [HttpGet]
-    [AllowAnonymous]
     public async Task<IActionResult> ListEndpoints()
     {
         var registry = await _registry.GetCurrentAsync(HttpContext.RequestAborted);

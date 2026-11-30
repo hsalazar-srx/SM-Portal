@@ -3,23 +3,48 @@ import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeaderStrip, CardBody } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
 import { H1, Body, Caption, Code } from '@/components/ui/typography';
 
 export default function SignIn() {
-  const { signIn, isLoading, error } = useAuth();
+  // `error` here is only "your session has ended"; each attempt's own error is kept below, under the form that was used.
+  const { signIn, loginWithPassword, testUsers, error } = useAuth();
+  const [busy, setBusy] = useState<'windows' | 'test' | null>(null);
   const [localError, setLocalError] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [testError, setTestError] = useState('');
+  const isLoading = busy !== null;
 
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const attempt = async (
+    which: 'windows' | 'test', signInWith: () => Promise<void>, onError: (message: string) => void,
+  ) => {
     setLocalError('');
-    
+    setTestError('');
+    setBusy(which);
     try {
-      await signIn();
+      await signInWith();
       // Navigation to welcome page handled by App component
-    } catch (err: any) {
-      setLocalError(err.message || 'Sign-in failed. Please try again.');
+    } catch (err) {
+      onError((err instanceof Error && err.message) || 'Sign-in failed. Please try again.');
+      setBusy(null);
     }
   };
+
+  const handleSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    return attempt('windows', signIn, setLocalError);
+  };
+
+  const handleTestLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    return attempt('test', () => loginWithPassword(name.trim(), password), message => {
+      setTestError(message);
+      setPassword('');
+    });
+  };
+
+  const windowsError = localError || (testError ? '' : error);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-primary-100 to-primary-200 flex items-center justify-center px-sm py-md md:py-lg">
@@ -54,7 +79,7 @@ export default function SignIn() {
                 className="w-full bg-primary hover:bg-primary-700 text-white font-semibold py-sm px-md rounded-md transition-all duration-normal shadow-md hover:shadow-lg"
                 disabled={isLoading}
               >
-                {isLoading ? (
+                {busy === 'windows' ? (
                   <span className="flex items-center justify-center gap-xs">
                     <span className="animate-spin">⏳</span>
                     <span className="hidden sm:inline">Signing in...</span>
@@ -68,12 +93,12 @@ export default function SignIn() {
                 )}
               </Button>
 
-              {(error || localError) && (
-                <Alert 
-                  kind="danger" 
+              {windowsError && (
+                <Alert
+                  kind="danger"
                   title="❌ Authentication Failed"
                 >
-                  {error || localError}
+                  {windowsError}
                 </Alert>
               )}
 
@@ -96,6 +121,52 @@ export default function SignIn() {
             </form>
           </CardBody>
         </Card>
+
+        {/* UAT only: test accounts for testers Windows sign-in cannot let in */}
+        {testUsers && (
+          <Card className="mt-md shadow-lg border border-primary-200 bg-bg">
+            <CardHeaderStrip title="Test account (UAT)" />
+            <CardBody>
+              <form onSubmit={handleTestLogin} className="space-y-md">
+                <Body className="text-sm text-text-weak m-0">
+                  No Windows account on SRXGLOBAL? Sign in with the test account you were given.
+                </Body>
+                <Input
+                  label="User name"
+                  name="username"
+                  autoComplete="username"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  disabled={isLoading}
+                  required
+                />
+                <Input
+                  label="Password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  disabled={isLoading}
+                  required
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  className="w-full"
+                  disabled={isLoading || !name.trim() || !password}
+                >
+                  {busy === 'test' ? 'Signing in...' : 'Sign in with test account'}
+                </Button>
+                {testError && (
+                  <Alert kind="danger" title="❌ Sign-in failed">
+                    {testError}
+                  </Alert>
+                )}
+              </form>
+            </CardBody>
+          </Card>
+        )}
 
         {/* Support Footer */}
         <div className="mt-lg text-center">

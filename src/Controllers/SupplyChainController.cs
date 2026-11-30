@@ -37,7 +37,7 @@ namespace MovexPortal.Controllers;
 /// </summary>
 [ApiController]
 [Route("supply-chain")]
-[Authorize]
+[Authorize(Policy = PortalPolicies.SignedIn)]   // open to test accounts and Supply-Chain-only people; see PortalPolicies
 public class SupplyChainController(
     SupplyChainApiClient client,
     SupplyChainAccess access,
