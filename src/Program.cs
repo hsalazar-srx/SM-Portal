@@ -57,23 +57,36 @@ builder.Services.AddSwaggerGen(options =>
 // what ASPNETCORE_ENVIRONMENT is set to.
 var hostedOnIIS = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APP_POOL_ID"));
 
-if (hostedOnIIS)
+// IIS manages the Windows auth handshake and registers its own "Windows" scheme — defer to it.
+//   Requires: IIS /api application → Authentication → Windows Authentication = Enabled,
+//             Anonymous Authentication = Disabled (Enabled only while test users are on, see below).
+// Kestrel: run the Negotiate middleware to handle NTLM/Kerberos directly.
+var windowsScheme = hostedOnIIS
+    ? "Windows"
+    : Microsoft.AspNetCore.Authentication.Negotiate.NegotiateDefaults.AuthenticationScheme;
+
+// Test users (UAT only): test accounts on the sign-in page next to Windows sign-in, for testers Windows cannot sign in
+// (e.g. Melbourne's domain, which SRXGLOBAL does not trust). Off unless the server secrets file switches them on; off means
+// Windows sign-in exactly as before. Runbook: docs/runbooks/IIS_DEPLOYMENT_RUNBOOK.md, "Test users in UAT".
+var testUsersOptions = builder.Configuration.GetSection(TestUsersOptions.Section).Get<TestUsersOptions>() ?? new TestUsersOptions();
+if (testUsersOptions.Enabled)
 {
-    // IIS manages the Windows auth handshake — defer to it.
-    // Requires: IIS site → Authentication → Windows Authentication = Enabled
-    //           IIS site → Authentication → Anonymous Authentication = Disabled
-    //           (enforced in web.config <security> block)
-    builder.Services.AddAuthentication("Windows");
-}
-else
-{
-    // Kestrel: run the Negotiate middleware to handle NTLM/Kerberos directly.
-    builder.Services.AddAuthentication(
-            Microsoft.AspNetCore.Authentication.Negotiate.NegotiateDefaults.AuthenticationScheme)
-        .AddNegotiate();
+    var rbacRoles = new RbacConfigProvider(ResolvePath(builder.Configuration["Rbac:ConfigPath"], Path.Combine("config", "rbac-config.json")))
+        .GetConfigAsync().GetAwaiter().GetResult()
+        .Roles.Select(r => r.Name);
+    var problems = TestUsers.Validate(testUsersOptions, rbacRoles, TimeProvider.System);
+    if (problems.Count > 0)
+        throw new InvalidOperationException("Test users are switched on but misconfigured: " + string.Join(" ", problems));
+
+    Console.WriteLine(
+        $"[WARN] [TEST USERS] Test accounts are ON until {testUsersOptions.ExpiresOn:yyyy-MM-dd} " +
+        $"({testUsersOptions.Users.Count} accounts). IIS Anonymous Authentication must be enabled on /api while they are.");
 }
 
-builder.Services.AddAuthorization();
+builder.Services.AddPortalAuthentication(testUsersOptions, windowsScheme, auth =>
+{
+    if (!hostedOnIIS) auth.AddNegotiate();
+});
 
 
 // Resolve a config-supplied path against AppContext.BaseDirectory so that relative
@@ -270,7 +283,9 @@ app.UseMiddleware<AuditLoggingMiddleware>();
 
 app.MapControllers();
 
-// DIAGNOSTIC: Check if Windows Auth is enabled
+// DIAGNOSTIC: Check if Windows Auth is enabled. Development only: it is anonymous, and with test users on IIS lets
+// anonymous requests reach the portal.
+if (app.Environment.IsDevelopment())
 app.MapGet("/debug/auth-schemes", (HttpContext context) =>
 {
     var schemes = context.RequestServices

@@ -38,6 +38,7 @@ Every system Scanfil APAC operates is a candidate integration. The portal provid
 | Feature | Status |
 |---|---|
 | Windows AD authentication (NTLM/Kerberos, transparent) | Live |
+| Test accounts beside Windows sign-in, for testers outside SRXGLOBAL (switch in `secrets.json`, off by default; decision 006) | UAT only, temporary |
 | Role-based access control — AD groups → portal roles → endpoints | Live |
 | ISO 27001 audit trail — WHO/WHAT/WHEN/RESULT, immutable | Live |
 | LHDN invoice extract — AP/AR with date range, type filter, Excel export | Live |
@@ -170,6 +171,10 @@ Same order as Reports, with Reporting-Service's `WorkbenchSync:DatabasePath` set
 repositories from **matching branches**: the PPW Planned Buys and Open PO Actions views need Reporting-Service's
 `planned-buys` and `po-actions` (Workbench release of 2026-11-25). Access comes from `pur-buyer`, `pur-manager` or
 `pur-admin` (`config/rbac-config.json`). Symptoms and fixes are in the same troubleshooting table.
+
+Someone whose only portal roles are Supply Chain ones sees the Supply Chain module and Reports only; Invoice Extract,
+Exchange Rates and the M3 endpoints refuse them (decision 007). To test with every module, use an account that also
+holds another role.
 
 ---
 
@@ -322,7 +327,10 @@ SM-Portal/
 
 ## Security & Compliance
 
-**Authentication:** Windows Integrated Auth — transparent NTLM/Kerberos, no password forms.
+**Authentication:** Windows Integrated Auth — transparent NTLM/Kerberos, no password forms. Exception, UAT only and
+temporary: test accounts beside Windows sign-in for testers outside SRXGLOBAL, switched on in the server secrets file
+with an expiry date ([decision 006](ai/evidence/decision-006-test-users-beside-windows-sign-in.md); runbook section
+"Test Users in UAT").
 
 **Authorisation:** RBAC at middleware level — AD groups → portal roles → allowed endpoints.
 Every RBAC decision (grant and deny) is written to the audit log.

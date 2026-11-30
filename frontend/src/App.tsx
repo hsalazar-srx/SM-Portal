@@ -2,6 +2,7 @@
 // Implements: architecture/ui-ux-best-practices
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { isTestAccount } from '@/services/authService';
 import SignIn from './components/SignIn';
 import WelcomePage from './components/WelcomePage';
 import ComponentShowcase from './components/ComponentShowcase';
@@ -30,14 +31,19 @@ export default function App() {
     return <SignIn />;
   }
 
+  // Supply-Chain-only people reach Supply Chain and Reports; test accounts Supply Chain only. Their other paths fall
+  // through to the home page. The portal refuses them there anyway.
+  const allModules = !user.supplyChainOnly;
+  const reports = !isTestAccount(user);
+
   // Protected routes (auth required)
   return (
     <Routes>
       <Route path="/" element={<WelcomePage />} />
-      <Route path="/components" element={<ComponentShowcase />} />
-      <Route path="/invoices" element={<InvoicesPage />} />
-      <Route path="/exchange-rates" element={<ExchangeRatePage />} />
-      <Route path="/reports" element={<ReportsPage />} />
+      {allModules && <Route path="/components" element={<ComponentShowcase />} />}
+      {allModules && <Route path="/invoices" element={<InvoicesPage />} />}
+      {allModules && <Route path="/exchange-rates" element={<ExchangeRatePage />} />}
+      {reports && <Route path="/reports" element={<ReportsPage />} />}
       <Route path="/supply-chain" element={<SupplyChainPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
