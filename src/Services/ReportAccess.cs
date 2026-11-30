@@ -62,8 +62,13 @@ public sealed class ReportAccess
         if (string.IsNullOrWhiteSpace(requiredRole) || !_roleSids.TryGetValue(requiredRole.Trim(), out var sids))
             return false;
 
-        return UserSids(user).Overlaps(sids);
+        return UserSids(user).Overlaps(sids) || HoldsAsTestUser(user, requiredRole.Trim());
     }
+
+    // A test user (UAT) has no SIDs: their roles come from the test-user list as claims only the portal's sign-in issues.
+    // The role must still be one rbac-config.json defines (checked above).
+    private static bool HoldsAsTestUser(ClaimsPrincipal user, string role) =>
+        user.Claims.Any(c => c.Type == TestUsers.RoleClaim && string.Equals(c.Value, role, StringComparison.OrdinalIgnoreCase));
 
     // Group memberships plus the user's own SID (so a person can be mapped directly).
     // Deny-only SIDs are deliberately excluded.

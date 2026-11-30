@@ -11,6 +11,11 @@ export interface AuthContextType {
   user: UserContext | null;
   isLoading: boolean;
   error: string | null;
+  /** UAT only: the sign-in page also offers test accounts next to Windows sign-in. */
+  testUsers: boolean;
+  /** Sign in with Windows. */
   signIn: () => Promise<void>;
+  /** Sign in with a test account (only when testUsers is true). */
+  loginWithPassword: (name: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }

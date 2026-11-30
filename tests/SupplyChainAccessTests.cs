@@ -59,6 +59,18 @@ public class SupplyChainAccessTests
     }
 
     [Fact]
+    public void ATestUser_ActsInTheMostPowerfulRoleTheirListGives()
+    {
+        static ClaimsPrincipal TestUser(params string[] roles) =>
+            ReportAccessTests.User(roles.Select(r => (TestUsers.RoleClaim, r)).ToArray());
+
+        Assert.Equal("buyer", Access().RoleOf(TestUser(SupplyChainAccess.BuyerRole)));
+        Assert.Equal("planner", Access(planner: []).RoleOf(TestUser(SupplyChainAccess.PlannerRole)));
+        Assert.Equal("manager", Access().RoleOf(TestUser(SupplyChainAccess.BuyerRole, SupplyChainAccess.ManagerRole)));
+        Assert.Null(Access().RoleOf(TestUser("Reporting_SupplyChain")));
+    }
+
+    [Fact]
     public void RoleNamesMatchTheOnesInRbacConfig()
     {
         // Role names are the contract with config/rbac-config.json (RbacConfigFileTests loads the real file).

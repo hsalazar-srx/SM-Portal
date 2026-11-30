@@ -138,6 +138,38 @@ public class ReportAccessTests
         Assert.False(access.CanRun(User((ClaimTypes.DenyOnlySid, FinanceSid)), "Reporting_Read"));
     }
 
+    // ── Test users (UAT) ──────────────────────────────────────────────────────────
+    // A test user has no SIDs; the roles they hold come from the test-user list as TestUsers.RoleClaim claims,
+    // which only the portal's own sign-in issues.
+
+    [Fact]
+    public void TestUserRoleClaim_GrantsThatRole_AndNoOther()
+    {
+        var access = Access(new() { ["Reporting_SupplyChain"] = [FinanceSid], ["Reporting_Finance_Management"] = [ItSid] });
+
+        var user = User((TestUsers.RoleClaim, "reporting_supplychain"));
+
+        Assert.True(access.CanRun(user, "Reporting_SupplyChain"));
+        Assert.False(access.CanRun(user, "Reporting_Finance_Management"));
+    }
+
+    [Fact]
+    public void TestUserRoleClaim_ForARoleNotInRbacConfig_GrantsNothing()
+    {
+        var access = Access(new() { ["Reporting_Read"] = [FinanceSid] });
+
+        Assert.False(access.CanRun(User((TestUsers.RoleClaim, "Production_Read")), "Production_Read"));
+    }
+
+    [Fact]
+    public void OrdinaryRoleClaims_DoNotCount()
+    {
+        // Only the test-user claim type is honoured; a generic role claim with the same value grants nothing.
+        var access = Access(new() { ["Reporting_SupplyChain"] = [FinanceSid] });
+
+        Assert.False(access.CanRun(User((ClaimTypes.Role, "Reporting_SupplyChain")), "Reporting_SupplyChain"));
+    }
+
     [Fact]
     public void NothingConfigured_DeniesEveryone()
     {
