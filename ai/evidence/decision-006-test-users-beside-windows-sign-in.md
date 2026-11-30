@@ -68,7 +68,8 @@ people in with Windows exactly as before.**
   `maple-river-47`, picked at random. The accounts are temporary and are dropped when the AD access exists, so the
   passwords need to be easy to remember rather than strong. The trade-off is about 370,000 possible passwords and no
   limit on login attempts, so an account's password could be guessed from the internal network in hours. This is accepted
-  for UAT because every attempt is audited, `ExpiresOn` is short, and the accounts reach only the Supply Chain module.
+  for UAT because UAT is reachable only from the internal network (confirmed by Hector Salazar, 2026-11-30), every attempt
+  is audited, `ExpiresOn` is short, and the accounts reach only the Supply Chain module.
   Revisit (longer passwords or an attempt limit) if the accounts are kept longer or UAT becomes reachable from outside.
 - **Test users reach the Supply Chain module only** (added 2026-11-30). The portal refuses them everywhere else, including
   Invoices, Exchange Rates, Reports and the M3 endpoints. Decision 007 gives AD users whose only roles are Supply Chain

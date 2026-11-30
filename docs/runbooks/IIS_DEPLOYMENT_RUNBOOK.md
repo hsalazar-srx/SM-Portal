@@ -2259,7 +2259,7 @@ protecting it is each endpoint's own `[Authorize]`.
 - **Passwords are guessable with enough attempts.** The two-words-and-a-number style allows about 370,000 passwords
   (64 × 64 × 90), and the portal does not limit login attempts. Someone on the network who knows a test account's name
   could guess its password in hours. This is accepted for UAT because:
-  - UAT is reachable only from the internal network;
+  - UAT is reachable only from the internal network (confirmed by Hector Salazar, 2026-11-30);
   - every attempt is recorded in the audit log, so many failures for one name are visible;
   - `ExpiresOn` is short;
   - the accounts reach only the Supply Chain module.
