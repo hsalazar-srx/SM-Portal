@@ -21,7 +21,7 @@ namespace MovexPortal.Controllers;
 /// </summary>
 [ApiController]
 [Route("reports")]
-[Authorize]
+[Authorize(Policy = PortalPolicies.Reports)]   // open to Supply-Chain-only people, not to test accounts; see PortalPolicies
 public class ReportsController(
     ReportApiClient reportApiClient,
     ReportAccess access,

@@ -7,11 +7,21 @@ export interface AuthResponse {
   identity: string;
   claims: Array<{ type: string; value: string }>;
   authType: string;
+  /** Limited to the Supply Chain module (and Reports, unless a test account). Absent from an older portal. */
+  supplyChainOnly?: boolean;
 }
 
 /** Whether the sign-in page offers test accounts (UAT only) next to Windows sign-in. */
 export interface SignInMode {
   testUsers: boolean;
+}
+
+/**
+ * Whether the person signed in with a UAT test account. Test accounts are Supply Chain only and, unlike other
+ * Supply-Chain-only people, get no Reports either (the portal refuses them).
+ */
+export function isTestAccount(user: UserContext | null): boolean {
+  return user?.authType === 'TestUser';
 }
 
 async function failure(res: Response, fallback: string): Promise<Error> {
@@ -122,6 +132,7 @@ class AuthService {
       email,
       roles,
       authType: response.authType,
+      supplyChainOnly: response.supplyChainOnly === true,
     };
   }
 }

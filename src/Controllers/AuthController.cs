@@ -20,7 +20,11 @@ namespace MovexPortal.Controllers;
 /// </summary>
 [ApiController]
 [Route("auth")]
-public class AuthController(PortalSignIn signIn, IAuditService audit, ILogger<AuthController> logger) : ControllerBase
+public class AuthController(
+    PortalSignIn signIn,
+    SupplyChainAccess supplyChain,
+    IAuditService audit,
+    ILogger<AuthController> logger) : ControllerBase
 {
     public sealed record LoginRequest(string? Name, string? Password);
 
@@ -29,7 +33,7 @@ public class AuthController(PortalSignIn signIn, IAuditService audit, ILogger<Au
     /// Requires [Authorize] attribute to trigger Windows Auth challenge.
     /// </summary>
     [HttpGet("test")]
-    [Authorize]
+    [Authorize(Policy = PortalPolicies.SignedIn)]   // everyone signs in here, Supply-Chain-only people included
     public IActionResult Test()
     {
         var user = HttpContext.User;
@@ -148,13 +152,15 @@ public class AuthController(PortalSignIn signIn, IAuditService audit, ILogger<Au
         });
     }
 
-    // The shape the SPA's authService.parseUserContext reads.
-    private static object Describe(ClaimsPrincipal user) => new
+    // The shape the SPA's authService.parseUserContext reads. supplyChainOnly tells the home page which modules to offer;
+    // the server enforces it anyway (PortalPolicies).
+    private object Describe(ClaimsPrincipal user) => new
     {
         authenticated = user.Identity?.IsAuthenticated ?? false,
         identity = user.Identity?.Name ?? "UNKNOWN",
         claims = user.Claims.Select(c => new { type = c.Type, value = c.Value }).ToList(),
         authType = user.Identity?.AuthenticationType ?? "UNKNOWN",
+        supplyChainOnly = supplyChain.SupplyChainOnly(user),
     };
 
     // Who tried and whether it worked; never the password. A failing audit store does not block sign-in.

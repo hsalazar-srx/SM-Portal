@@ -40,7 +40,10 @@ public class PortalAuthenticationTests
 {
     private const string FakeWindows = "FakeWindows";
     private const string FakeWindowsHeader = "X-Fake-Windows";
-    private const string GroupSid = "S-1-5-21-100-200-300-1001";
+    private const string FakeGroupsHeader = "X-Fake-Groups";   // comma-separated group SIDs; GroupSid when absent
+    private const string GroupSid = "S-1-5-21-100-200-300-1001";      // a group no portal role uses
+    private const string BuyerGroupSid = "S-1-5-21-100-200-300-2001"; // pur-buyer
+    private const string ReaderGroupSid = "S-1-5-21-100-200-300-2002"; // rpt-reader
     private const string UserSid = "S-1-5-21-100-200-300-5000";
     private const string DenySid = "S-1-5-32-544";
 
@@ -54,11 +57,12 @@ public class PortalAuthenticationTests
             var name = Request.Headers[FakeWindowsHeader].ToString();
             if (string.IsNullOrEmpty(name)) return Task.FromResult(AuthenticateResult.NoResult());
 
+            var groups = Request.Headers[FakeGroupsHeader].ToString();
             var identity = new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.Name, name),
                 new Claim(ClaimTypes.PrimarySid, UserSid),
-                new Claim(ClaimTypes.GroupSid, GroupSid),
+                .. (string.IsNullOrEmpty(groups) ? [GroupSid] : groups.Split(',')).Select(sid => new Claim(ClaimTypes.GroupSid, sid)),
                 new Claim(ClaimTypes.DenyOnlySid, DenySid),
                 new Claim("http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsdeviceclaim", "noise"),
             ], Scheme.Name);
@@ -84,19 +88,37 @@ public class PortalAuthenticationTests
         }
     }
 
-    private sealed class Portal(WebApplication app, HttpClient client, RecordingAudit audit, FixedClock clock) : IAsyncDisposable
+    /// <summary>Stands in for Reporting-Service: records what the portal sends and answers 200.</summary>
+    private sealed class FakeReportingService : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (Requests) Requests.Add(request);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"rows\":[]}", Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed class Portal(WebApplication app, HttpClient client, RecordingAudit audit, FixedClock clock,
+        FakeReportingService reporting) : IAsyncDisposable
     {
         public WebApplication App { get; } = app;
         public RecordingAudit Audit { get; } = audit;
         public FixedClock Clock { get; } = clock;
+        public FakeReportingService Reporting { get; } = reporting;
         private string? _cookie;
 
         public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? json = null,
-            string? windowsUser = null, bool keepCookie = true)
+            string? windowsUser = null, bool keepCookie = true, string? groups = null)
         {
             var request = new HttpRequestMessage(method, path);
             if (json is not null) request.Content = JsonContent.Create(json);
             if (windowsUser is not null) request.Headers.Add(FakeWindowsHeader, windowsUser);
+            if (groups is not null) request.Headers.Add(FakeGroupsHeader, groups);
             if (_cookie is not null) request.Headers.Add("Cookie", _cookie);
 
             var response = await client.SendAsync(request);
@@ -109,7 +131,8 @@ public class PortalAuthenticationTests
             return response;
         }
 
-        public Task<HttpResponseMessage> GetAsync(string path, string? windowsUser = null) => SendAsync(HttpMethod.Get, path, windowsUser: windowsUser);
+        public Task<HttpResponseMessage> GetAsync(string path, string? windowsUser = null, string? groups = null) =>
+            SendAsync(HttpMethod.Get, path, windowsUser: windowsUser, groups: groups);
         public Task<HttpResponseMessage> PostAsync(string path, object? json = null) => SendAsync(HttpMethod.Post, path, json);
         public Task<HttpResponseMessage> LoginAsync(string name, string password) => PostAsync("/auth/login", new { name, password });
 
@@ -124,12 +147,21 @@ public class PortalAuthenticationTests
     {
         var clock = new FixedClock(Today);
         var audit = new RecordingAudit();
+        var reporting = new FakeReportingService();
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
         builder.Services.AddSingleton<IAuditService>(audit);
+        builder.Services.AddSingleton(new SupplyChainAccess(new ReportAccess(new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            [SupplyChainAccess.BuyerRole] = [BuyerGroupSid],
+            ["Reporting_General"] = [ReaderGroupSid],
+        })));
+        builder.Services.AddSingleton(new SupplyChainApiClient(
+            new HttpClient(reporting) { BaseAddress = new Uri("http://reporting.test/") },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SupplyChainApiClient>.Instance));
         builder.Services.AddPortalAuthentication(options, FakeWindows,
             auth => auth.AddScheme<AuthenticationSchemeOptions, FakeWindowsHandler>(FakeWindows, null), clock);
 
@@ -138,9 +170,12 @@ public class PortalAuthenticationTests
         app.UseAuthorization();
         app.MapControllers();
         app.MapGet("/protected", () => "inside");   // no [Authorize]: with test users on, the fallback policy covers it
+        app.MapGet("/plain-authorize", () => "invoices").RequireAuthorization();   // as Invoices, Exchange Rates, Endpoints
+        app.MapGet("/supply-chain-like", () => "workbench").RequireAuthorization(PortalPolicies.SignedIn);
+        app.MapGet("/reports-like", () => "reports").RequireAuthorization(PortalPolicies.Reports);
 
         await app.StartAsync();
-        return new Portal(app, app.GetTestClient(), audit, clock);
+        return new Portal(app, app.GetTestClient(), audit, clock, reporting);
     }
 
     private static Task<Portal> StartWithTestUsers() =>
@@ -237,7 +272,134 @@ public class PortalAuthenticationTests
         var me = await Json(await portal.GetAsync("/auth/me"));
         Assert.True(me.GetProperty("authenticated").GetBoolean());
         Assert.Equal(@"UAT\kmei", me.GetProperty("identity").GetString());
+        Assert.Equal("workbench", await (await portal.GetAsync("/supply-chain-like")).Content.ReadAsStringAsync());
+    }
+
+    // ── Who reaches which module ──────────────────────────────────────────────────
+    // Test account: Supply Chain only. Supply-Chain-only person (only Supply Chain roles): Supply Chain and Reports.
+    // Everyone else: every module, as before.
+
+    private static async Task<(HttpStatusCode SupplyChain, HttpStatusCode Reports, HttpStatusCode Invoices)> Reach(
+        Portal portal, string? windowsUser = null, string? groups = null) => (
+        (await portal.GetAsync("/supply-chain-like", windowsUser, groups)).StatusCode,
+        (await portal.GetAsync("/reports-like", windowsUser, groups)).StatusCode,
+        (await portal.GetAsync("/plain-authorize", windowsUser, groups)).StatusCode);
+
+    [Fact]
+    public async Task On_ATestAccount_ReachesSupplyChainOnly()
+    {
+        await using var portal = await StartWithTestUsers();
+        await portal.LoginAsync("kmei", "pw-1");
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), await Reach(portal));
+        var fallback = await portal.GetAsync("/protected");   // an endpoint with no [Authorize] of its own
+        Assert.Equal(HttpStatusCode.Forbidden, fallback.StatusCode);
+        Assert.False(ChallengesForWindows(fallback));
+    }
+
+    [Theory]
+    [InlineData(GroupSid)]                              // no portal role
+    [InlineData(BuyerGroupSid + "," + ReaderGroupSid)]  // a buyer who is also a report reader
+    public async Task On_AWindowsSession_ReachesEverything_UnlessSupplyChainOnly(string groups)
+    {
+        await using var portal = await StartWithTestUsers();
+        await portal.GetAsync("/auth/windows", windowsUser: @"SRXGLOBAL\someone", groups: groups);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK), await Reach(portal));
         Assert.Equal("inside", await (await portal.GetAsync("/protected")).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await portal.GetAsync("/auth/test")).StatusCode);
+    }
+
+    [Fact]
+    public async Task On_ATestAccount_UsesTheRealSupplyChainModule_InItsOwnNameAndRole()
+    {
+        await using var portal = await StartWithTestUsers();
+        await portal.LoginAsync("kmei", "pw-1");
+
+        var access = await Json(await portal.GetAsync("/supply-chain/access"));
+        Assert.True(access.GetProperty("allowed").GetBoolean());
+        Assert.Equal("buyer", access.GetProperty("role").GetString());
+
+        var rows = await portal.GetAsync("/supply-chain/rows");
+        Assert.Equal(HttpStatusCode.OK, rows.StatusCode);
+        var sent = Assert.Single(portal.Reporting.Requests);
+        Assert.Equal(@"UAT\kmei", Assert.Single(sent.Headers.GetValues("X-SC-User")));
+        Assert.Equal("buyer", Assert.Single(sent.Headers.GetValues("X-SC-Role")));
+    }
+
+    [Fact]
+    public async Task On_ASupplyChainOnlyWindowsSession_ReachesSupplyChainAndReports()
+    {
+        await using var portal = await StartWithTestUsers();
+        await portal.GetAsync("/auth/windows", windowsUser: @"SRXGLOBAL\buyer", groups: BuyerGroupSid);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.Forbidden), await Reach(portal));
+    }
+
+    [Fact]
+    public async Task Off_ASupplyChainOnlyPerson_ReachesSupplyChainAndReports_AndStillSignsIn()
+    {
+        await using var portal = await Start(Options(enabled: false));
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.Forbidden),
+            await Reach(portal, @"SRXGLOBAL\buyer", BuyerGroupSid));
+
+        var signIn = await portal.GetAsync("/auth/test", windowsUser: @"SRXGLOBAL\buyer", groups: BuyerGroupSid);
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.True((await Json(signIn)).GetProperty("supplyChainOnly").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(GroupSid)]
+    [InlineData(BuyerGroupSid + "," + ReaderGroupSid)]
+    public async Task Off_EveryoneElse_ReachesEverythingAsBefore(string groups)
+    {
+        await using var portal = await Start(Options(enabled: false));
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK), await Reach(portal, @"SRXGLOBAL\someone", groups));
+        var signIn = await Json(await portal.GetAsync("/auth/test", windowsUser: @"SRXGLOBAL\someone", groups: groups));
+        Assert.False(signIn.GetProperty("supplyChainOnly").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Off_AnonymousIsAskedForWindows_OnEveryPolicy()
+    {
+        await using var portal = await Start(Options(enabled: false));
+
+        foreach (var path in new[] { "/supply-chain-like", "/reports-like", "/plain-authorize" })
+        {
+            var response = await portal.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.True(ChallengesForWindows(response));
+        }
+    }
+
+    [Fact]
+    public async Task On_SignInAnswers_SayWhetherThePersonIsSupplyChainOnly()
+    {
+        await using var portal = await StartWithTestUsers();
+
+        Assert.True((await Json(await portal.LoginAsync("kmei", "pw-1"))).GetProperty("supplyChainOnly").GetBoolean());
+        Assert.True((await Json(await portal.GetAsync("/auth/me"))).GetProperty("supplyChainOnly").GetBoolean());
+    }
+
+    [Fact]
+    public void OnlySupplyChain_Reports_AndTheSignInCheck_LoosenTheDefaultPolicy()
+    {
+        // Every other controller keeps a plain [Authorize], which test accounts and Supply-Chain-only people fail. A new
+        // module stays closed to them unless it opts in here on purpose.
+        var loosened = typeof(AuthController).Assembly.GetTypes()
+            .Where(t => typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .SelectMany(t => t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+                .Concat(t.GetMethods().SelectMany(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)))
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Where(a => a.Policy is not null)
+                .Select(a => $"{t.Name}:{a.Policy}"))
+            .OrderBy(s => s, StringComparer.Ordinal);
+
+        Assert.Equal(
+            ["AuthController:SignedIn", "ReportsController:Reports", "SupplyChainController:SignedIn"],
+            loosened);
     }
 
     [Theory]

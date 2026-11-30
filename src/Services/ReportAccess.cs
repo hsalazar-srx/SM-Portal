@@ -65,6 +65,16 @@ public sealed class ReportAccess
         return UserSids(user).Overlaps(sids) || HoldsAsTestUser(user, requiredRole.Trim());
     }
 
+    /// <summary>Every configured role the user holds, matched the same way as <see cref="CanRun"/>.</summary>
+    public IReadOnlySet<string> RolesHeldBy(ClaimsPrincipal user)
+    {
+        var userSids = UserSids(user);
+        return _roleSids
+            .Where(role => userSids.Overlaps(role.Value) || HoldsAsTestUser(user, role.Key))
+            .Select(role => role.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     // A test user (UAT) has no SIDs: their roles come from the test-user list as claims only the portal's sign-in issues.
     // The role must still be one rbac-config.json defines (checked above).
     private static bool HoldsAsTestUser(ClaimsPrincipal user, string role) =>

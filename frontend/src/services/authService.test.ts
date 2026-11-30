@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import authService from './authService';
+import authService, { isTestAccount } from './authService';
 
 // Sign-in. Test users off: Windows sign-in via /auth/test, as before. Test users on (UAT): the page reads /auth/mode and
 // /auth/me, then signs in with Windows (/auth/windows) or a test account (/auth/login).
@@ -105,6 +105,27 @@ describe('authService.login', () => {
     stubFetch(() => Promise.resolve(new Response('', { status: 500 })));
 
     await expect(authService.login('kmei', 'pw-1')).rejects.toThrow(/Sign-in failed/);
+  });
+});
+
+describe('authService.parseUserContext supplyChainOnly', () => {
+  // Supply-Chain-only people (test accounts, and people whose only roles are Supply Chain ones) get Supply Chain and,
+  // unless a test account, Reports. The portal decides; an older portal that does not say means every module.
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])('reads supplyChainOnly %s as %s', (sent, expected) => {
+    expect(authService.parseUserContext({ ...signedIn, supplyChainOnly: sent }).supplyChainOnly).toBe(expected);
+  });
+});
+
+describe('isTestAccount', () => {
+  // Test accounts reach the Supply Chain module only; the home page and routes hide the rest.
+  it('is true for a test account and false for Windows sign-in or nobody', () => {
+    expect(isTestAccount(authService.parseUserContext(signedIn))).toBe(true);
+    expect(isTestAccount(authService.parseUserContext({ ...signedIn, identity: 'SRXGLOBAL\\someone', authType: 'Negotiate' }))).toBe(false);
+    expect(isTestAccount(null)).toBe(false);
   });
 });
 

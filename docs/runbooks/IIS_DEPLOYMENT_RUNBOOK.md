@@ -2195,13 +2195,13 @@ on every edit. Use the person's usual account name, or their MOVEX buyer code if
      "ExpiresOn": "2027-01-31",
      "Users": [
        { "Name": "<account name or MOVEX buyer code>", "PasswordHash": "<hash>", "Roles": [ "SupplyChain_Buyer" ] },
-       { "Name": "<manager>", "PasswordHash": "<hash>", "Roles": [ "SupplyChain_Manager", "Reporting_SupplyChain" ] }
+       { "Name": "<manager>", "PasswordHash": "<hash>", "Roles": [ "SupplyChain_Manager" ] }
      ]
    }
    ```
 
    - `Roles` are role names from `config/rbac-config.json`. `SupplyChain_Planner` works even though its AD group doesn't
-     exist yet. Add `Reporting_SupplyChain` only for testers who need the Reports tab.
+     exist yet. Only the `SupplyChain_*` roles do anything: test accounts can't reach Reports.
    - `ExpiresOn` is the last day the accounts work, and must be within 90 days. The next day nobody can sign in with a
      test account, and open test sessions end.
    - If the block is wrong (no expiry date, an unknown role, a plain-text password, a repeated name), the portal
@@ -2244,7 +2244,9 @@ protecting it is each endpoint's own `[Authorize]`.
 
 - **Passwords cross the network readable.** UAT runs on plain HTTP, so test passwords are sent in clear text. Use the
   generated random passwords, never a real one, and keep `ExpiresOn` short.
-- **Test users see what any signed-in user sees,** such as Invoices and Exchange Rates, and get no M3 endpoints.
+- **Test users reach the Supply Chain module only.** The portal refuses them on Invoices, Exchange Rates, Reports and the
+  M3 endpoints, and the home page shows those tiles disabled. Giving a test account a `Reporting_*` role has no effect.
+  (AD users whose only roles are Supply Chain ones get Supply Chain and Reports: decision 007.)
 - **The data is live.** The UAT portal shows live company-100 data. Anyone without an account or password gets nothing.
 
 ### Troubleshooting

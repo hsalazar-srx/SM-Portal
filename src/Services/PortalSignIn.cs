@@ -60,11 +60,12 @@ public static class PortalAuthentication
         var testUsers = new TestUsers(options, clock ?? TimeProvider.System);
         services.AddSingleton(testUsers);
         services.AddSingleton(new PortalSignIn(testUsers, windowsScheme));
+        services.AddSingleton<IAuthorizationHandler, EveryModuleHandler>();
 
         if (!options.Enabled)
         {
             addWindowsScheme(services.AddAuthentication(windowsScheme));
-            services.AddAuthorization();
+            services.AddAuthorization(authorization => PortalPolicies.Add(authorization, asFallbackToo: false));
             return services;
         }
 
@@ -100,9 +101,9 @@ public static class PortalAuthentication
             });
         addWindowsScheme(auth);
 
-        // IIS lets anonymous requests through while test users are on, so the portal itself must refuse them.
-        services.AddAuthorization(authorization =>
-            authorization.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        // IIS lets anonymous requests through while test users are on, so the portal itself must refuse them: the
+        // default policy also covers endpoints that carry no [Authorize] of their own.
+        services.AddAuthorization(authorization => PortalPolicies.Add(authorization, asFallbackToo: true));
 
         return services;
     }

@@ -64,7 +64,10 @@ people in with Windows exactly as before.**
 
 - **Passwords cross the network in clear text.** UAT runs on HTTP. Mitigated by random, single-use passwords and a short
   `ExpiresOn`.
-- **Test users see what any signed-in user sees,** such as Invoices and Exchange Rates, but get no M3 endpoints.
+- **Test users reach the Supply Chain module only** (added 2026-11-30). The portal refuses them everywhere else, including
+  Invoices, Exchange Rates, Reports and the M3 endpoints. Decision 007 gives AD users whose only roles are Supply Chain
+  ones nearly the same limit (they keep Reports); the mechanism is shared (`PortalPolicies`). The home page and routes
+  hide the other modules. The Reports tab inside Supply Chain stays off for test users too.
 - **This is not a step towards Entra ID.** Entra sign-in redirects to Microsoft, so this password form would not be
   reused.
 - **Removal:** switch off when the AD access exists (runbook, "Test Users in UAT").
@@ -72,6 +75,8 @@ people in with Windows exactly as before.**
 ## References
 
 - Runbook: `docs/runbooks/IIS_DEPLOYMENT_RUNBOOK.md`, section "Test Users in UAT"
-- Code: `src/Services/TestUsers.cs`, `src/Services/PortalSignIn.cs`, `src/Controllers/AuthController.cs`
+- Decision 007: `decision-007-supply-chain-staff-see-supply-chain-and-reports-only.md`
+- Code: `src/Services/TestUsers.cs`, `src/Services/PortalSignIn.cs`, `src/Services/PortalPolicies.cs`,
+  `src/Controllers/AuthController.cs`
 - Tests: `tests/TestUsersTests.cs`, `tests/PortalAuthenticationTests.cs`, `frontend/src/services/authService.test.ts`,
   `frontend/src/services/sessionWatch.test.ts`

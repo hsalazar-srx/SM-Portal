@@ -172,6 +172,10 @@ repositories from **matching branches**: the PPW Planned Buys and Open PO Action
 `planned-buys` and `po-actions` (Workbench release of 2026-11-25). Access comes from `pur-buyer`, `pur-manager` or
 `pur-admin` (`config/rbac-config.json`). Symptoms and fixes are in the same troubleshooting table.
 
+Someone whose only portal roles are Supply Chain ones sees the Supply Chain module and Reports only; Invoice Extract,
+Exchange Rates and the M3 endpoints refuse them (decision 007). To test with every module, use an account that also
+holds another role.
+
 ---
 
 ## Configuration
