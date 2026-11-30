@@ -59,6 +59,7 @@ Reporting-Service's steps are in its `docs/runbooks/uat-deployment.md`, Section 
 6. [IIS Configuration](#iis-configuration)
 7. [Application Deployment](#application-deployment)
 8. [Post-Deployment Verification](#post-deployment-verification)
+   - [Test Users in UAT](#test-users-in-uat) (temporary, UAT only)
 9. [Troubleshooting](#troubleshooting)
 10. [GUI-Based Troubleshooting Dashboard](#gui-based-troubleshooting-dashboard)
 11. [Rollback Procedures](#rollback-procedures)
@@ -2150,6 +2151,112 @@ Get-Process -Name "w3wp" |
 5. **Monitor Disk Tab**
    - Shows disk I/O by process
    - Find `w3wp.exe` if there are disk performance concerns
+
+---
+
+## Test Users in UAT
+
+**UAT only, and temporary.** Test users let testers who can't use Windows sign-in, such as Melbourne (a domain
+SRXGLOBAL doesn't trust), sign in with a test account, while AD access is being set up. SRXGLOBAL users keep "Sign in
+with Windows" on the same page. With test users off, the portal signs people in with Windows exactly as before. Why it
+works this way: `ai/evidence/decision-006-test-users-beside-windows-sign-in.md`.
+
+**Give each tester their own account, named after them.** Never share an account between people. Reporting-Service
+strips the `UAT\` prefix and treats the name as the person's MOVEX buyer code, and the Workbench history shows the name
+on every edit. Use the person's usual account name, or their MOVEX buyer code if it differs.
+
+### Turning test users on
+
+0. **First, check that the UAT site has its own secrets file.** Production and UAT share SRXWEBAPP1, and the setting
+   lives in the secrets file named by `SMPORTAL_SECRETS_PATH`. Run `appcmd list app` and read each SM-Portal
+   application's `web.config`. If production reads the same secrets file, switching test users on would switch them on
+   in production too. In that case, give the UAT site its own `SMPORTAL_SECRETS_PATH` first, or don't use test users.
+1. **Deploy a release that includes test users.** With test users off, nothing changes for anyone.
+2. **Make a password and its hash for each tester** in Windows PowerShell on any machine:
+
+   ```powershell
+   $bytes = New-Object byte[] 15; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   $password = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'      # 20 random characters
+   $salt = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
+   $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes($password, $salt, 600000, [Security.Cryptography.HashAlgorithmName]::SHA256)
+   $hash = 'pbkdf2-sha256$600000$' + [Convert]::ToBase64String($salt) + '$' + [Convert]::ToBase64String($kdf.GetBytes(32))
+   "Password for the tester: $password"
+   "PasswordHash for secrets.json: $hash"
+   ```
+
+   Send the password to that tester only, separately from the portal URL. The secrets file holds only the hash.
+   (Checked 2026-11-30: a hash made this way in Windows PowerShell 5.1 is accepted by the portal.)
+3. **Add the `TestUsers` block** to the server secrets file named by `SMPORTAL_SECRETS_PATH` in `web.config`
+   (`C:\ProgramData\Scanfil\SM-Portal\secrets.json`). Deploys never touch that file.
+
+   ```json
+   "TestUsers": {
+     "Enabled": true,
+     "ExpiresOn": "2027-01-31",
+     "Users": [
+       { "Name": "<account name or MOVEX buyer code>", "PasswordHash": "<hash>", "Roles": [ "SupplyChain_Buyer" ] },
+       { "Name": "<manager>", "PasswordHash": "<hash>", "Roles": [ "SupplyChain_Manager", "Reporting_SupplyChain" ] }
+     ]
+   }
+   ```
+
+   - `Roles` are role names from `config/rbac-config.json`. `SupplyChain_Planner` works even though its AD group doesn't
+     exist yet. Add `Reporting_SupplyChain` only for testers who need the Reports tab.
+   - `ExpiresOn` is the last day the accounts work, and must be within 90 days. The next day nobody can sign in with a
+     test account, and open test sessions end.
+   - If the block is wrong (no expiry date, an unknown role, a plain-text password, a repeated name), the portal
+     refuses to start and says which entry is wrong. It never prints a hash.
+4. **In IIS Manager,** open the site, then the `api` application, then **Authentication**. Set **Anonymous
+   Authentication: Enabled** and leave **Windows Authentication: Enabled**.
+   - Anonymous is needed because otherwise IIS asks for a domain login before the request reaches the portal, and the
+     testers can never get past it.
+   - The portal itself then refuses everyone who isn't signed in.
+   - The same change from the command line:
+
+     ```powershell
+     & "$env:windir\system32\inetsrv\appcmd.exe" set config "<site>/api" -section:system.webServer/security/authentication/anonymousAuthentication /enabled:true /commit:apphost
+     ```
+
+5. **Recycle the `smportal` app pool.** The startup log should show
+   `[WARN] [TEST USERS] Test accounts are ON until <date> (<n> accounts)`.
+
+### Checks
+
+- **A test account:** open the portal from a PC outside SRXGLOBAL. The sign-in page shows "Test account (UAT)" under the
+  Windows card, and no browser login box appears. Sign in, open Supply Chain, and check the role badge.
+- **Windows:** on an SRXGLOBAL PC, **Sign In with Windows AD** signs you in, with the same role badge as before.
+- **No sign-in:** in DevTools, a call such as `/api/supply-chain/access` made without signing in answers 401.
+- **A wrong password** shows "The user name or password is wrong…". Every attempt is recorded in the audit log with
+  the name tried, never the password.
+
+### Turning test users off
+
+1. Set `"Enabled": false` in the `TestUsers` block, or remove the block.
+2. In IIS, set **Anonymous Authentication** on the `api` application back to **Disabled**:
+   `appcmd … anonymousAuthentication /enabled:false …`.
+3. Recycle the `smportal` app pool. SRXGLOBAL users are then signed in automatically on page load again.
+
+If step 1 is forgotten, test accounts stop working after `ExpiresOn` anyway. Do steps 2 and 3 together with step 1:
+leaving Anonymous enabled with test users off lets anonymous requests reach the portal, and the only thing then
+protecting it is each endpoint's own `[Authorize]`.
+
+### Exposure, accepted for UAT
+
+- **Passwords cross the network readable.** UAT runs on plain HTTP, so test passwords are sent in clear text. Use the
+  generated random passwords, never a real one, and keep `ExpiresOn` short.
+- **Test users see what any signed-in user sees,** such as Invoices and Exchange Rates, and get no M3 endpoints.
+- **The data is live.** The UAT portal shows live company-100 data. Anyone without an account or password gets nothing.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| A browser login box appears on a Melbourne PC | Anonymous Authentication is still Disabled on `api`, so IIS asks for a domain login first. Do step 4 and recycle the app pool. |
+| The portal won't start: "Test users are switched on but misconfigured: …" | The message names the entry and what is wrong. Fix the `TestUsers` block, then recycle. |
+| Test accounts show no sign-in form | `Enabled` is false, the app pool wasn't recycled, or the block is in a different secrets file from the one `SMPORTAL_SECRETS_PATH` names. |
+| Every test sign-in fails | Check that `ExpiresOn` has not passed. |
+| A test buyer sees an empty Workbench | Their `Name` is not their MOVEX buyer code. Rename the account, or add a `BuyerAccount` row in Reporting-Service's Workbench store. |
+| Windows users must click **Sign In** on every visit | Expected while test users are on; the session lasts 8 hours. With test users off, sign-in is automatic again. |
 
 ---
 
