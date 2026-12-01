@@ -2175,17 +2175,29 @@ on every edit. Use the person's usual account name, or their MOVEX buyer code if
 2. **Make a password and its hash for each tester** in Windows PowerShell on any machine:
 
    ```powershell
-   $bytes = New-Object byte[] 15; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-   $password = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'      # 20 random characters
-   $salt = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
+   $words = 'amber','anchor','apple','badger','bamboo','beacon','berry','breeze','bridge','cactus','canyon','cedar',
+            'cherry','cloud','cobalt','comet','coral','cotton','crystal','daisy','delta','eagle','ember','falcon',
+            'forest','garden','glacier','harbor','hazel','island','jasmine','kettle','koala','lemon','lotus','mango',
+            'maple','meadow','melon','nectar','ocean','olive','orbit','otter','panda','pebble','pepper','pilot',
+            'planet','quartz','rabbit','river','rocket','saffron','salmon','silver','summit','tiger','tulip','velvet',
+            'walnut','willow','winter','zebra'
+   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+   function Get-Pick([int]$n) { $b = New-Object byte[] 4; $rng.GetBytes($b); [BitConverter]::ToUInt32($b, 0) % $n }
+   $password = '{0}-{1}-{2}' -f $words[(Get-Pick $words.Count)], $words[(Get-Pick $words.Count)], (10 + (Get-Pick 90))
+   $salt = New-Object byte[] 16; $rng.GetBytes($salt)
    $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes($password, $salt, 600000, [Security.Cryptography.HashAlgorithmName]::SHA256)
    $hash = 'pbkdf2-sha256$600000$' + [Convert]::ToBase64String($salt) + '$' + [Convert]::ToBase64String($kdf.GetBytes(32))
    "Password for the tester: $password"
    "PasswordHash for secrets.json: $hash"
    ```
 
+   The password is two words and a number, such as `maple-river-47`. It's easy to read out and remember, and it's
+   thrown away when the AD access is ready. Passwords are case-sensitive. The words and the number are picked with
+   Windows' cryptographic random generator, never `Get-Random`.
+
    Send the password to that tester only, separately from the portal URL. The secrets file holds only the hash.
-   (Checked 2026-11-30: a hash made this way in Windows PowerShell 5.1 is accepted by the portal.)
+   (Checked 2026-11-30: a hash made this way in Windows PowerShell 5.1 is accepted by the portal. The two-word
+   generator was added on 2026-11-30 and changes only how the password is chosen, not how it is hashed.)
 3. **Add the `TestUsers` block** to the server secrets file named by `SMPORTAL_SECRETS_PATH` in `web.config`
    (`C:\ProgramData\Scanfil\SM-Portal\secrets.json`). Deploys never touch that file.
 
@@ -2243,7 +2255,17 @@ protecting it is each endpoint's own `[Authorize]`.
 ### Exposure, accepted for UAT
 
 - **Passwords cross the network readable.** UAT runs on plain HTTP, so test passwords are sent in clear text. Use the
-  generated random passwords, never a real one, and keep `ExpiresOn` short.
+  generated passwords, never a real one, and keep `ExpiresOn` short.
+- **Passwords are guessable with enough attempts.** The two-words-and-a-number style allows about 370,000 passwords
+  (64 × 64 × 90), and the portal does not limit login attempts. Someone on the network who knows a test account's name
+  could guess its password in hours. This is accepted for UAT because:
+  - UAT is reachable only from the internal network (confirmed by Hector Salazar, 2026-11-30);
+  - every attempt is recorded in the audit log, so many failures for one name are visible;
+  - `ExpiresOn` is short;
+  - the accounts reach only the Supply Chain module.
+
+  If a test account is needed for longer, or UAT becomes reachable from outside, make passwords longer (three words) or
+  add a limit on login attempts first.
 - **Test users reach the Supply Chain module only.** The portal refuses them on Invoices, Exchange Rates, Reports and the
   M3 endpoints, and the home page shows those tiles disabled. Giving a test account a `Reporting_*` role has no effect.
   (AD users whose only roles are Supply Chain ones get Supply Chain and Reports: decision 007.)
