@@ -371,6 +371,62 @@ describe('supplyChainService.saveEntry', () => {
   });
 });
 
+describe('supplyChainService feedback', () => {
+  const ITEM = {
+    id: 7, createdUtc: '2026-12-04T01:02:03Z', createdBy: String.raw`SRXGLOBAL\someone`, role: 'buyer', kind: 'bug',
+    text: 'The ETA is blank', context: '{"tab":"workbench"}', status: 'new', statusBy: null, statusUtc: null, response: null,
+  };
+
+  it('lists items with the status and "mine" as query parameters', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, {
+      items: [ITEM], kinds: ['bug', 'idea', 'question'], statuses: ['new', 'fixed'], correlationId: 'c',
+    })));
+
+    const list = await supplyChainService.getFeedback({ status: 'new', mine: 'true' });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toMatch(/\/supply-chain\/feedback$/);
+    expect(parsed.searchParams.get('status')).toBe('new');
+    expect(parsed.searchParams.get('mine')).toBe('true');
+    expect(init.credentials).toBe('include');
+    expect(list.items[0].id).toBe(7);
+  });
+
+  it('raises an item as a JSON POST, sending the context as an object', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(201, { item: ITEM, correlationId: 'c' })));
+    const request = { kind: 'bug' as const, text: 'The ETA is blank', context: { tab: 'workbench', rows: ['A|1|1'] } };
+
+    const saved = await supplyChainService.submitFeedback(request);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/supply-chain\/feedback$/);
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('include');
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+    expect(JSON.parse(init.body as string)).toEqual(request);
+    expect(saved.id).toBe(7);
+  });
+
+  it('changes an item\'s status as a JSON PATCH to the item', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(json(200, { item: { ...ITEM, status: 'fixed' }, correlationId: 'c' })));
+
+    const saved = await supplyChainService.updateFeedback(7, { status: 'fixed', response: 'Fixed in today\'s release' });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/supply-chain\/feedback\/7$/);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body as string)).toEqual({ status: 'fixed', response: 'Fixed in today\'s release' });
+    expect(saved.status).toBe('fixed');
+  });
+
+  it('shows the server\'s own words when it refuses', async () => {
+    stubFetch(() => Promise.resolve(json(403, { code: 'FEEDBACK_MANAGERS_ONLY', message: 'Only managers change the status of feedback.' })));
+
+    await expect(supplyChainService.updateFeedback(7, { status: 'fixed' })).rejects.toThrow('Only managers');
+  });
+});
+
 describe('supplyChainService.canAccess', () => {
   it('is true for a person with a role', async () => {
     stubFetch(() => Promise.resolve(json(200, { allowed: true, role: 'planner' })));

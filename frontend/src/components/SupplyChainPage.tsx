@@ -1,6 +1,6 @@
 // src/components/SupplyChainPage.tsx
 // Uses skill: architecture/ui-ux-best-practices
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import ResponsiveHeader from '@/components/ResponsiveHeader';
 import PageFooter from '@/components/PageFooter';
@@ -13,7 +13,11 @@ import { H2, Muted } from '@/components/ui/typography';
 import supplyChainService, { type SupplyChainAccess } from '@/services/supplyChainService';
 import reportService from '@/services/reportService';
 import DashboardTab from '@/components/supply-chain/DashboardTab';
+import FeedbackDrawer from '@/components/supply-chain/FeedbackDrawer';
+import FeedbackTab from '@/components/supply-chain/FeedbackTab';
 import WorkbenchTab from '@/components/supply-chain/WorkbenchTab';
+import type { FeedbackAttach } from '@/components/supply-chain/feedback';
+import { ReportProblemContext } from '@/components/supply-chain/reportProblemContext';
 import type { WorkbenchPreset } from '@/components/supply-chain/workbenchState';
 import {
   canRunSupplyChainReports,
@@ -29,7 +33,7 @@ type AccessState =
   | { status: 'ready'; access: SupplyChainAccess };
 
 /** What the unbuilt tabs will hold. Each is built in its own release; until then the tab says so instead of staying blank. */
-const COMING: Record<Exclude<SupplyChainTabId, 'workbench' | 'dashboard'>, string> = {
+const COMING: Record<Exclude<SupplyChainTabId, 'workbench' | 'dashboard' | 'feedback'>, string> = {
   reports: 'The Supply Chain reports will be listed here. Until then, use Reports on the home page.',
   categories: 'The Category menu will be shown here; managers will be able to edit it.',
 };
@@ -49,6 +53,13 @@ export default function SupplyChainPage() {
   // is, so it starts afresh on this when it opens; choosing the Workbench tab by hand clears it, so that opens the
   // plain list.
   const [preset, setPreset] = useState<WorkbenchPreset | null>(null);
+
+  // The feedback panel: open with what it was raised from (null from the Feedback button), or closed.
+  const [feedback, setFeedback] = useState<{ attach: FeedbackAttach | null } | null>(null);
+  const [feedbackSent, setFeedbackSent] = useState(0);
+  const reportProblem = useCallback((attach: FeedbackAttach) => setFeedback({ attach }), []);
+  const closeFeedback = useCallback(() => setFeedback(null), []);
+  const onFeedbackSent = useCallback(() => setFeedbackSent(n => n + 1), []);
 
   const openWorkbench = (filter: WorkbenchPreset) => {
     setPreset(filter);
@@ -120,11 +131,14 @@ export default function SupplyChainPage() {
         )}
 
         {role && (
-          <>
-            {/* Context bar: who the portal thinks you are, and what that allows. */}
+          <ReportProblemContext.Provider value={reportProblem}>
+            {/* Context bar: who the portal thinks you are, what that allows, and where to say something is wrong. */}
             <div className="flex flex-wrap items-center gap-sm rounded-md border border-outline bg-surface px-md py-sm">
               <Badge variant="primary">{roleLabel(role)}</Badge>
               <span className="text-sm text-text-weak">{roleGuidance(role)}</span>
+              <Button variant="secondary" size="sm" className="ml-auto" onClick={() => setFeedback({ attach: null })}>
+                Feedback or a problem
+              </Button>
             </div>
 
             <Tabs value={tab} onValueChange={value => { setPreset(null); setTab(value as SupplyChainTabId); }}>
@@ -140,13 +154,22 @@ export default function SupplyChainPage() {
                 <TabsContent key={t.id} value={t.id}>
                   {t.id === 'workbench' && <WorkbenchTab role={role} initial={preset ?? undefined} />}
                   {t.id === 'dashboard' && <DashboardTab onOpen={openWorkbench} />}
-                  {t.id !== 'workbench' && t.id !== 'dashboard' && (
+                  {t.id === 'feedback' && <FeedbackTab role={role} refreshKey={feedbackSent} />}
+                  {(t.id === 'reports' || t.id === 'categories') && (
                     <Alert kind="info" title={`${t.label} is on its way`}>{COMING[t.id]}</Alert>
                   )}
                 </TabsContent>
               ))}
             </Tabs>
-          </>
+
+            <FeedbackDrawer
+              isOpen={feedback !== null}
+              tab={tab}
+              attach={feedback?.attach ?? null}
+              onClose={closeFeedback}
+              onSent={onFeedbackSent}
+            />
+          </ReportProblemContext.Provider>
         )}
       </div>
 

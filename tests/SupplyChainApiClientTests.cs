@@ -34,6 +34,7 @@ public class SupplyChainApiClientTests
     [InlineData("categories")]
     [InlineData("planned-buys")]
     [InlineData("po-actions")]
+    [InlineData("feedback")]
     public async Task Get_ReachesTheWorkbenchResource(string resource)
     {
         var handler = new FakeHandler(_ => Json(HttpStatusCode.OK, "{}"));
@@ -156,6 +157,40 @@ public class SupplyChainApiClientTests
 
         Assert.Equal(HttpStatusCode.Conflict, response.Status);
         Assert.Contains("changedBy", response.Body);
+    }
+
+    // ── Feedback ──────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task PostFeedback_SendsTheBodyAsJson_WithWhoIsAsking()
+    {
+        var handler = new FakeHandler(_ => Json(HttpStatusCode.Created, """{"item":{"id":7}}"""));
+        const string body = """{"kind":"bug","text":"The ETA column is blank","context":{"tab":"msp"}}""";
+
+        var response = await Client(handler).PostFeedbackAsync(body, Buyer, "corr-1");
+
+        Assert.Equal(HttpMethod.Post, handler.LastRequest!.Method);
+        Assert.Equal("/api/v1/supplychain/workbench/feedback", handler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal(body, handler.LastBody);
+        Assert.Equal("application/json", handler.LastRequest.Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("buyer", handler.LastRequest.Headers.GetValues("X-SC-Role").Single());
+        Assert.Equal("corr-1", handler.LastRequest.Headers.GetValues("X-Correlation-Id").Single());
+        Assert.Equal(HttpStatusCode.Created, response.Status);
+    }
+
+    [Fact]
+    public async Task PatchFeedback_ReachesTheItem_WithWhoIsAsking()
+    {
+        var handler = new FakeHandler(_ => Json(HttpStatusCode.OK, """{"item":{"id":7}}"""));
+        const string body = """{"status":"fixed","response":"Done in the next release"}""";
+
+        var response = await Client(handler).PatchFeedbackAsync(7, body, new SupplyChainIdentity(@"SRXGLOBAL\amanager", "manager"));
+
+        Assert.Equal(HttpMethod.Patch, handler.LastRequest!.Method);
+        Assert.Equal("/api/v1/supplychain/workbench/feedback/7", handler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal(body, handler.LastBody);
+        Assert.Equal("manager", handler.LastRequest.Headers.GetValues("X-SC-Role").Single());
+        Assert.Equal(HttpStatusCode.OK, response.Status);
     }
 
     // ── The circuit breaker ───────────────────────────────────────────────────────

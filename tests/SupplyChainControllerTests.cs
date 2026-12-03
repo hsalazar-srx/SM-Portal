@@ -114,6 +114,7 @@ public class SupplyChainControllerTests
     [InlineData("categories")]
     [InlineData("planned-buys")]
     [InlineData("po-actions")]
+    [InlineData("feedback")]
     public async Task Read_WithNoRole_Is403_AndNothingLeavesThePortal(string resource)
     {
         var handler = Upstream();
@@ -131,6 +132,7 @@ public class SupplyChainControllerTests
         "trend" => c.Trend(),
         "planned-buys" => c.PlannedBuys(),
         "po-actions" => c.PoActions(),
+        "feedback" => c.Feedback(),
         _ => c.Categories(),
     };
 
@@ -440,6 +442,137 @@ public class SupplyChainControllerTests
         var result = await Controller(handler, Buyer()).PatchEntry(Parse(body));
 
         Assert.Equal(400, Outcome(result).Status);
+        Assert.Null(handler.LastRequest);
+    }
+
+    // ── Feedback ──────────────────────────────────────────────────────────────────
+
+    private const string FeedbackBody =
+        """{"kind":"bug","text":"do not log me","context":{"tab":"msp","rowKey":"9118010|ITEM1|1"}}""";
+
+    private const string SavedFeedback = """{"item":{"id":7,"kind":"bug","status":"new"},"correlationId":"trace-1"}""";
+
+    [Fact]
+    public async Task Feedback_ForwardsOnlyStatusAndMine()
+    {
+        var handler = Upstream(body: """{"items":[]}""");
+
+        await Controller(handler, Buyer(), query: "?status=new&mine=true&createdBy=someone-else&bogus=1").Feedback();
+
+        var query = handler.LastRequest!.RequestUri!.Query;
+        Assert.Contains("status=new", query);
+        Assert.Contains("mine=true", query);
+        Assert.DoesNotContain("createdBy", query);
+        Assert.DoesNotContain("bogus", query);
+        Assert.Equal("buyer", handler.LastRequest.Headers.GetValues("X-SC-Role").Single());
+    }
+
+    [Fact]
+    public async Task CreateFeedback_ForwardsTheBodyAsIs_AndThe201PassesThrough()
+    {
+        var handler = Upstream(HttpStatusCode.Created, SavedFeedback);
+
+        var result = await Controller(handler, Buyer()).CreateFeedback(Parse(FeedbackBody));
+
+        Assert.Equal((201, SavedFeedback), Outcome(result));
+        Assert.Equal(HttpMethod.Post, handler.LastRequest!.Method);
+        Assert.Equal("/api/v1/supplychain/workbench/feedback", handler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal(FeedbackBody, handler.LastBody);
+    }
+
+    [Fact]
+    public async Task CreateFeedback_IsAudited_WithTheKindAndId_AndNeverTheTextOrContext()
+    {
+        var audit = new RecordingAudit();
+
+        await Controller(Upstream(HttpStatusCode.Created, SavedFeedback), Buyer(), audit).CreateFeedback(Parse(FeedbackBody));
+
+        var evt = Assert.Single(audit.Events);
+        Assert.Equal("execute", evt.EventType);
+        Assert.Equal("supplychain/feedback", evt.ResourceId);
+        Assert.Equal("submit", evt.Data["action"]);
+        Assert.Equal("bug", evt.Data["kind"]);
+        Assert.Equal(7L, evt.Data["id"]);
+        Assert.Equal("buyer", evt.Data["role"]);
+        Assert.Equal(201, evt.Data["statusCode"]);
+        Assert.DoesNotContain(evt.Data.Values, v => v.ToString()!.Contains("do not log me"));
+        Assert.DoesNotContain(evt.Data.Values, v => v.ToString()!.Contains("9118010"));
+    }
+
+    [Fact]
+    public async Task CreateFeedback_WithNoRole_Is403_NothingIsSent_AndTheAttemptIsAudited()
+    {
+        var handler = Upstream();
+        var audit = new RecordingAudit();
+
+        var result = await Controller(handler, Nobody(), audit).CreateFeedback(Parse(FeedbackBody));
+
+        Assert.Equal(403, Outcome(result).Status);
+        Assert.Null(handler.LastRequest);
+        var evt = Assert.Single(audit.Events);
+        Assert.Equal("denied", evt.EventType);
+        Assert.Equal("supplychain/feedback", evt.ResourceId);
+    }
+
+    [Fact]
+    public async Task CreateFeedback_ARefusal_PassesThrough_AndIsAuditedWithoutAnId()
+    {
+        var audit = new RecordingAudit();
+        var handler = Upstream(HttpStatusCode.BadRequest, """{"code":"TEXT_TOO_LONG","message":"Please keep it under 4,000 characters."}""");
+
+        var result = await Controller(handler, Buyer(), audit).CreateFeedback(Parse(FeedbackBody));
+
+        Assert.Equal(400, Outcome(result).Status);
+        var evt = Assert.Single(audit.Events);
+        Assert.Equal("error", evt.EventType);
+        Assert.False(evt.Data.ContainsKey("id"));
+    }
+
+    [Fact]
+    public async Task UpdateFeedback_ReachesTheItem_AndIsAudited_WithTheNewStatus_AndNeverTheResponse()
+    {
+        var handler = Upstream(body: SavedFeedback);
+        var audit = new RecordingAudit();
+
+        var result = await Controller(handler, Manager(), audit)
+            .UpdateFeedback(7, Parse("""{"status":"fixed","response":"do not log me"}"""));
+
+        Assert.Equal(200, Outcome(result).Status);
+        Assert.Equal(HttpMethod.Patch, handler.LastRequest!.Method);
+        Assert.Equal("/api/v1/supplychain/workbench/feedback/7", handler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal("manager", handler.LastRequest.Headers.GetValues("X-SC-Role").Single());
+
+        var evt = Assert.Single(audit.Events);
+        Assert.Equal("execute", evt.EventType);
+        Assert.Equal("status", evt.Data["action"]);
+        Assert.Equal(7L, evt.Data["id"]);
+        Assert.Equal("fixed", evt.Data["status"]);
+        Assert.DoesNotContain(evt.Data.Values, v => v.ToString()!.Contains("do not log me"));
+    }
+
+    [Fact]
+    public async Task UpdateFeedback_ByABuyer_ReportingServicesRefusalPassesThrough_AndIsAudited()
+    {
+        // Reporting-Service decides that only managers change feedback; the portal does not repeat the rule.
+        var audit = new RecordingAudit();
+        var handler = Upstream(HttpStatusCode.Forbidden, """{"code":"FEEDBACK_MANAGERS_ONLY"}""");
+
+        var result = await Controller(handler, Buyer(), audit).UpdateFeedback(7, Parse("""{"status":"fixed"}"""));
+
+        Assert.Equal(403, Outcome(result).Status);
+        Assert.Contains("FEEDBACK_MANAGERS_ONLY", Outcome(result).Body);
+        Assert.Equal("error", Assert.Single(audit.Events).EventType);
+    }
+
+    [Theory]
+    [InlineData("[1,2]")]
+    [InlineData("null")]
+    public async Task Feedback_ABodyThatIsNotAnObject_Is400_AndNothingIsSent(string body)
+    {
+        var handler = Upstream();
+
+        Assert.Equal(400, Outcome(await Controller(handler, Buyer()).CreateFeedback(Parse(body))).Status);
+        Assert.Equal(400, Outcome(await Controller(handler, Manager()).UpdateFeedback(7, Parse(body))).Status);
         Assert.Null(handler.LastRequest);
     }
 }

@@ -18,16 +18,16 @@ describe('canRunSupplyChainReports', () => {
 });
 
 describe('visibleTabs', () => {
-  it('shows Workbench, Dashboard and Categories to everyone, in that order', () => {
-    expect(visibleTabs(false).map(t => t.id)).toEqual(['workbench', 'dashboard', 'categories']);
+  it('shows Workbench, Dashboard, Categories and Feedback to everyone, in that order', () => {
+    expect(visibleTabs(false).map(t => t.id)).toEqual(['workbench', 'dashboard', 'categories', 'feedback']);
   });
 
   it('adds Reports, before Categories, for a person who can run Supply Chain reports', () => {
-    expect(visibleTabs(true).map(t => t.id)).toEqual(['workbench', 'dashboard', 'reports', 'categories']);
+    expect(visibleTabs(true).map(t => t.id)).toEqual(['workbench', 'dashboard', 'reports', 'categories', 'feedback']);
   });
 
   it('gives each tab a label for the person', () => {
-    expect(visibleTabs(true).map(t => t.label)).toEqual(['Workbench', 'Dashboard', 'Reports', 'Categories']);
+    expect(visibleTabs(true).map(t => t.label)).toEqual(['Workbench', 'Dashboard', 'Reports', 'Categories', 'Feedback']);
   });
 });
 

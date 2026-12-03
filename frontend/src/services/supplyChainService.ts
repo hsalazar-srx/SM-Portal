@@ -338,6 +338,51 @@ export interface Category {
   views?: CategoryView[];
 }
 
+/** What an item of feedback is about. */
+export type FeedbackKind = 'bug' | 'idea' | 'question';
+
+/** Where an item stands. Managers move it on from "new". */
+export type FeedbackStatus = 'new' | 'in-progress' | 'fixed' | 'wont-fix' | 'answered';
+
+/**
+ * An item of feedback or a bug, as Reporting-Service stores it. Times are UTC ISO stamps. `context` is the JSON text
+ * the page sent with it (tab, list, lines, browser), or null. Everyone with a Workbench role sees every item.
+ */
+export interface FeedbackItem {
+  id: number;
+  createdUtc: string;
+  createdBy: string;
+  role: string;
+  kind: string;
+  text: string;
+  context: string | null;
+  status: string;
+  statusBy: string | null;
+  statusUtc: string | null;
+  response: string | null;
+}
+
+/** GET /supply-chain/feedback: newest first, with the kinds and statuses the server accepts. */
+export interface FeedbackList {
+  items: FeedbackItem[];
+  kinds: string[];
+  statuses: string[];
+  correlationId: string;
+}
+
+/** POST /supply-chain/feedback. `context` is shown to the person before it is sent. */
+export interface FeedbackRequest {
+  kind: FeedbackKind;
+  text: string;
+  context?: Record<string, unknown>;
+}
+
+/** PATCH /supply-chain/feedback/{id}, managers only. A response left out keeps the one given before. */
+export interface FeedbackUpdate {
+  status: string;
+  response?: string;
+}
+
 /**
  * The server refused or failed a request. The message is for the person; `status` and `retryAfter` (seconds, if the
  * server asked for a wait) let a caller tell "busy, try again" (503) from "no" (400, 403, 404) without reading text.
@@ -430,15 +475,38 @@ class SupplyChainService {
    * carrying the server's own explanation for anything else (not allowed, not on the menu, too long, busy).
    */
   async saveEntry(request: EntryRequest): Promise<SavedEntry> {
-    const res = await fetch(`${API_BASE}/supply-chain/entry`, {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    });
+    const res = await this.send('PATCH', 'entry', request);
     if (res.status === 409) throw await conflictFrom(res);
     if (!res.ok) throw await errorFrom(res);
     return res.json();
+  }
+
+  /** Feedback and bugs, newest first. `params`: status, and mine ("true" for the person's own items only). */
+  getFeedback(params: Record<string, string> = {}): Promise<FeedbackList> {
+    return this.get('feedback', params);
+  }
+
+  /** Raises an item; any Workbench role may. Returns the item as stored. */
+  async submitFeedback(request: FeedbackRequest): Promise<FeedbackItem> {
+    const res = await this.send('POST', 'feedback', request);
+    if (!res.ok) throw await errorFrom(res);
+    return ((await res.json()) as { item: FeedbackItem }).item;
+  }
+
+  /** Sets an item's status and, optionally, answers it. The server refuses anyone but a manager. */
+  async updateFeedback(id: number, update: FeedbackUpdate): Promise<FeedbackItem> {
+    const res = await this.send('PATCH', `feedback/${id}`, update);
+    if (!res.ok) throw await errorFrom(res);
+    return ((await res.json()) as { item: FeedbackItem }).item;
+  }
+
+  private send(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<Response> {
+    return fetch(`${API_BASE}/supply-chain/${path}`, {
+      method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 
   /** Whether the person may use the Workbench; a failed check counts as "no", for the Welcome tile. */
