@@ -21,7 +21,9 @@ import { exportFileName, toExportRows } from './exportRows';
 import GridToolbar from './GridToolbar';
 import { poLineSortKey, type CellValue, type GridState } from './gridModel';
 import PoActionBadge from './PoActionBadge';
-import { buyStatusVariant, dateText, etaText, formatNumber, okNgDisplay, poStatusText } from './rowFormat';
+import {
+  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, okNgDisplay, poStatusText,
+} from './rowFormat';
 import { selectedRows, toggleLine, togglePage, type Selection } from './selection';
 import { useGridRows } from './useGridRows';
 import { useWholeList } from './useWholeList';
@@ -44,15 +46,26 @@ const searchFields = (r: WorkbenchRow): CellValue[] => [r.item, r.moOrder, r.des
 
 const OK_NG_UNKNOWN = 'Unknown';
 
+// Columns marked daily come from the morning MSP file; the rest are read live from MOVEX or entered by buyers.
 const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
-  { id: 'buyer', label: 'Buyer', kind: 'text', value: r => r.buyer, render: r => muted(r.buyer) },
-  { id: 'mo', label: 'MO', kind: 'text', value: r => r.moOrder, render: r => <span className="font-mono">{r.moOrder}</span> },
-  { id: 'moStart', label: 'MO start', kind: 'date', value: r => r.moStartDate, render: r => dateText(r.moStartDate) },
-  { id: 'item', label: 'Item', kind: 'text', value: r => r.item, render: r => codeWithText(r.item, r.description) },
-  { id: 'supplier', label: 'Supplier', kind: 'text', value: r => r.supplier, render: r => clipped(r.supplier, 'max-w-[10rem]') },
-  { id: 'customer', label: 'Customer', kind: 'text', value: r => r.customer, render: r => clipped(r.customer, 'max-w-[10rem]') },
+  { id: 'buyer', label: 'Buyer', kind: 'text', daily: true, value: r => r.buyer, render: r => muted(r.buyer) },
   {
-    id: 'status', label: 'Buy status', kind: 'text', value: r => r.buyStatus,
+    id: 'mo', label: 'MO', kind: 'text', daily: true, value: r => r.moOrder,
+    render: r => <span className="font-mono">{r.moOrder}</span>,
+  },
+  { id: 'moStart', label: 'MO start', kind: 'date', daily: true, value: r => r.moStartDate, render: r => dateText(r.moStartDate) },
+  { id: 'item', label: 'Item', kind: 'text', daily: true, value: r => r.item, render: r => codeWithText(r.item, r.description) },
+  {
+    id: 'supplier', label: 'Supplier', kind: 'text', daily: true, value: r => r.supplier,
+    render: r => clipped(r.supplier, 'max-w-[10rem]'),
+  },
+  {
+    id: 'customer', label: 'Customer', kind: 'text', daily: true, value: r => r.customer,
+    render: r => clipped(r.customer, 'max-w-[10rem]'),
+  },
+  {
+    // MSP's "Buy status" as of the morning file: a PO raised or confirmed since then shows here tomorrow.
+    id: 'status', label: 'Last MSP Status', kind: 'text', daily: true, value: r => r.buyStatus,
     render: r => (
       <span className="flex flex-col items-start gap-xs">
         {r.buyStatus ? <Badge size="sm" variant={buyStatusVariant(r.buyStatus)}>{r.buyStatus}</Badge> : muted(null)}
@@ -61,12 +74,12 @@ const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
     ),
   },
   {
-    id: 'poLine', label: 'PO line', kind: 'text', value: r => r.poLine, sortValue: r => poLineSortKey(r.poLine),
+    id: 'poLine', label: 'PO line', kind: 'text', daily: true, value: r => r.poLine, sortValue: r => poLineSortKey(r.poLine),
     render: r => <span className="font-mono">{r.poLine ?? '—'}</span>,
   },
   { id: 'poStatus', label: 'PO status', kind: 'text', value: r => poStatusText(r.live), render: r => poStatusText(r.live) },
   {
-    id: 'qty', label: 'Req qty', kind: 'number', align: 'right', value: r => r.reqQty,
+    id: 'qty', label: 'Req qty', kind: 'number', align: 'right', daily: true, value: r => r.reqQty,
     render: r => <span className="font-mono">{formatNumber(r.reqQty)}</span>,
   },
   { id: 'requested', label: 'Requested', kind: 'date', value: r => r.live.requestedDate, render: r => dateText(r.live.requestedDate) },
@@ -176,9 +189,8 @@ export default function MspLinesView({
 
   const canBulk = bulkFields(role).length > 0;
   const ticked = selectedRows(shown, selection);
-  const updatedLabel = loaded
-    ? `Updated ${loaded.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}. `
-    : '';
+  const caption = freshnessCaption(
+    list, loaded ? loaded.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }) : null);
 
   return (
     <div className="space-y-md">
@@ -208,7 +220,7 @@ export default function MspLinesView({
       </fieldset>
 
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <Caption>{updatedLabel}PO status, ETA and OK/NG are read from MOVEX and kept for up to a minute.</Caption>
+        <Caption>{caption}</Caption>
         <div className="flex flex-wrap items-center gap-sm">
           <DownloadButton
             source={{

@@ -230,6 +230,15 @@ export interface PoActionsPage {
   correlationId: string;
 }
 
+/**
+ * The MSP file the stored lines come from: the last one applied for the division. `writtenAt` is the server's local
+ * time, written without a zone ("2026-11-09T05:50:00").
+ */
+export interface MspFile {
+  fileName: string;
+  writtenAt: string;
+}
+
 /** A page of rows. `total` counts every matching line across pages. */
 export interface RowsPage {
   rows: WorkbenchRow[];
@@ -239,6 +248,8 @@ export interface RowsPage {
   /** False when MOVEX could not be read: the stored rows still come back, but PO status, ETA and OK/NG are unknown. */
   liveAvailable: boolean;
   correlationId: string;
+  /** Null when no MSP file has been applied for the division yet. */
+  mspFile?: MspFile | null;
 }
 
 /** The cards. A count is null when it needs MOVEX and MOVEX could not be read. */
@@ -261,6 +272,8 @@ export interface Summary {
   backlog: BuyerBacklog[];
   liveAvailable: boolean;
   correlationId: string;
+  /** The MSP file the No PO, Overdue to order and Gone counts come from; null before the first one is applied. */
+  mspFile?: MspFile | null;
 }
 
 /** The cards the daily figures keep (everything the Summary counts except the lines gone from MSP). */

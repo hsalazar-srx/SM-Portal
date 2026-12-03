@@ -18,7 +18,7 @@ describe('toExportRows', () => {
     const [first] = toExportRows([row()]);
 
     expect(Object.keys(first)).toEqual([
-      'Buyer', 'MO', 'MO start', 'Item', 'Description', 'Supplier', 'Customer', 'Type', 'Status', 'Gone from MSP',
+      'Buyer', 'MO', 'MO start', 'Item', 'Description', 'Supplier', 'Customer', 'Type', 'Last MSP Status', 'Gone from MSP',
       'PO line', 'PO status', 'Req qty', 'Requested', 'ETA (confirmed)', 'OK / NG', 'PO action', 'New required (MRP)',
       'Category', 'Details / Issue', 'Planners Notes', 'Updated by', 'Updated (UTC)',
     ]);

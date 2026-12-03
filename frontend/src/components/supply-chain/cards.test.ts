@@ -12,6 +12,10 @@ describe('CARDS', () => {
     expect(CARDS.every(c => c.hint.length > 10)).toBe(true);
   });
 
+  it('marks as daily the cards counted from the morning MSP file, and only those', () => {
+    expect(CARDS.filter(c => c.daily).map(c => c.key)).toEqual(['noPo', 'overdueToOrder', 'gone']);
+  });
+
   it('has no duplicate keys, so each click asks for its own list', () => {
     expect(new Set(CARDS.map(c => c.key)).size).toBe(CARDS.length);
   });

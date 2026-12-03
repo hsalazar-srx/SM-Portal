@@ -23,7 +23,7 @@ export function toExportRows(rows: readonly WorkbenchRow[]): ExportRow[] {
     'Supplier': r.supplier ?? '',
     'Customer': r.customer ?? '',
     'Type': r.type ?? '',
-    'Status': r.buyStatus ?? '',
+    'Last MSP Status': r.buyStatus ?? '',
     'Gone from MSP': r.closedDate ?? '',
     'PO line': r.poLine ?? '',
     'PO status': blank(poStatusText(r.live)),

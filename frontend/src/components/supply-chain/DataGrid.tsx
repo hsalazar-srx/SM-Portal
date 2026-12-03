@@ -8,12 +8,15 @@ import {
   type CellValue, type GridField, type GridState,
 } from './gridModel';
 import ListPager from './ListPager';
+import { DAILY_MARK, DAILY_TITLE } from './rowFormat';
 import { pageSelection, type Selection } from './selection';
 
 /** A column: what it holds for filtering and sorting (GridField), and how a cell is drawn. */
 export interface GridColumn<T> extends GridField<T> {
   render: (row: T) => ReactNode;
   align?: 'right';
+  /** Read from the morning MSP file, so it changes once a day: the heading carries the daily mark. */
+  daily?: boolean;
 }
 
 /** Ticking rows for a bulk edit. Left out where there is no bulk edit: then there is no tick column. */
@@ -133,9 +136,15 @@ export default function DataGrid<T extends { lineKey: string }>({
                         type="button"
                         onClick={() => onChange(s => sortColumn(s, col.id))}
                         className="inline-flex items-center gap-xs rounded-sm hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                        title={`Sort by ${col.label}`}
+                        title={col.daily ? `Sort by ${col.label}. ${DAILY_TITLE}` : `Sort by ${col.label}`}
                       >
                         {col.label}
+                        {col.daily && (
+                          <>
+                            <span aria-hidden="true" className="font-normal">{DAILY_MARK}</span>
+                            <span className="sr-only">(daily, from the MSP file)</span>
+                          </>
+                        )}
                         <span aria-hidden="true" className="w-3 text-xs">
                           {sorted === 'descending' ? '▼' : sorted === 'ascending' ? '▲' : ''}
                         </span>

@@ -1,6 +1,6 @@
 // src/components/supply-chain/rowFormat.ts
 // Uses skill: architecture/ui-ux-best-practices
-import type { LineEntry, LiveFields, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
+import type { LineEntry, LiveFields, MspFile, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
 
 type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
@@ -91,6 +91,32 @@ export function shortUser(user: string | null): string {
 /** A UTC stamp written without a zone ("2026-11-12T00:30:00") as "2026-11-12 00:30 UTC". */
 export function utcText(stamp: string): string {
   return `${stamp.replace('T', ' ').slice(0, 16)} UTC`;
+}
+
+/** The mark on a column heading or card whose value comes from the morning MSP file. The caption explains it. */
+export const DAILY_MARK = '◷';
+export const DAILY_TITLE = 'Daily: from the morning MSP file, so it does not change during the day.';
+
+const LIVE_NOTE = 'PO status, ETA, OK/NG and PO action are read live from MOVEX and kept for up to a minute.';
+
+/**
+ * Which MSP file the daily columns come from. Its time is the server's local time and is shown as written, never
+ * converted: the file is produced in the early morning, and that is the time buyers know it by.
+ */
+export function mspFileText(file: MspFile | null | undefined): string {
+  if (!file) return 'no MSP file loaded yet';
+  return `MSP file of ${file.writtenAt.replace('T', ' ').slice(0, 16)}`;
+}
+
+/**
+ * The line under the MSP lines saying how fresh each part is: the file behind the marked columns, when MOVEX was
+ * last read (`updatedTime`, already formatted), and which fields are live. Nothing is said about the file until the
+ * list has arrived.
+ */
+export function freshnessCaption(list: { mspFile?: MspFile | null } | null, updatedTime: string | null): string {
+  const daily = list ? `${DAILY_MARK} Daily columns: ${mspFileText(list.mspFile)}. ` : '';
+  const updated = updatedTime ? `Updated ${updatedTime}. ` : '';
+  return `${daily}${updated}${LIVE_NOTE}`;
 }
 
 /** Who last changed the line and on which day, or "never". The stamp is UTC, written without a zone. */

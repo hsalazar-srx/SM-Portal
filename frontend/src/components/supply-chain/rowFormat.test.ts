@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DAILY_MARK,
   buyStatusVariant,
   dateText,
+  freshnessCaption,
   etaText,
   formatNumber,
   lineCount,
+  mspFileText,
   okNgDisplay,
   poActionVariant,
   poStatusText,
@@ -124,6 +127,37 @@ describe('utcText', () => {
   it('shows a UTC stamp to the minute, saying it is UTC', () => {
     expect(utcText('2026-11-12T00:30:45')).toBe('2026-11-12 00:30 UTC');
     expect(utcText('2026-11-12T00:30:00.1234567')).toBe('2026-11-12 00:30 UTC');
+  });
+});
+
+describe('mspFileText', () => {
+  it('names the time the MSP file was written, as written: server time, no zone conversion', () => {
+    expect(mspFileText({ fileName: 'MSP-20261109.xlsx', writtenAt: '2026-11-09T05:50:00' }))
+      .toBe('MSP file of 2026-11-09 05:50');
+  });
+
+  it('says so when no MSP file has been applied for the division yet', () => {
+    expect(mspFileText(null)).toBe('no MSP file loaded yet');
+    expect(mspFileText(undefined)).toBe('no MSP file loaded yet');
+  });
+});
+
+describe('freshnessCaption', () => {
+  const file = { fileName: 'MSP-20261109.xlsx', writtenAt: '2026-11-09T05:50:00' };
+
+  it('names the MSP file behind the marked columns, then when MOVEX was read and what is live', () => {
+    expect(freshnessCaption({ mspFile: file }, '10:42')).toBe(
+      `${DAILY_MARK} Daily columns: MSP file of 2026-11-09 05:50. Updated 10:42. `
+      + 'PO status, ETA, OK/NG and PO action are read live from MOVEX and kept for up to a minute.');
+  });
+
+  it('says no file is loaded for a division never synced, rather than leaving the marked columns unexplained', () => {
+    expect(freshnessCaption({ mspFile: null }, '10:42')).toMatch(/^◷ Daily columns: no MSP file loaded yet\. Updated 10:42\./);
+  });
+
+  it('claims nothing about the file while the list is still loading', () => {
+    expect(freshnessCaption(null, null))
+      .toBe('PO status, ETA, OK/NG and PO action are read live from MOVEX and kept for up to a minute.');
   });
 });
 

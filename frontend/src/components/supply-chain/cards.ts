@@ -10,16 +10,21 @@ interface CardDefinition {
   /** What the card counts, shown as its tooltip. */
   hint: string;
   color: 'error' | 'warning' | 'primary';
+  /** Counted from the morning MSP file, so it does not change during the day: the card carries the daily mark. */
+  daily?: boolean;
 }
 
 /** The cards in display order. MRP actions and planned buys join when those rows exist. */
 export const CARDS: readonly CardDefinition[] = [
-  { key: 'noPo', label: 'No PO', hint: 'MSP lines that have no purchase order yet', color: 'error' },
-  { key: 'overdueToOrder', label: 'Overdue to order', hint: 'No-PO lines that would arrive after their MO starts even if ordered today', color: 'error' },
+  { key: 'noPo', label: 'No PO', hint: 'MSP lines that have no purchase order yet', color: 'error', daily: true },
+  {
+    key: 'overdueToOrder', label: 'Overdue to order', hint: 'No-PO lines that would arrive after their MO starts even if ordered today',
+    color: 'error', daily: true,
+  },
   { key: 'ng', label: 'NG', hint: 'No ETA, or an ETA after the MO starts (unless the Category is Received)', color: 'error' },
   { key: 'awaitingConfirmation', label: 'Awaiting confirmation', hint: 'A PO exists but the supplier has not confirmed a date', color: 'warning' },
   { key: 'notUpdated', label: 'Not updated', hint: 'No change to the line for longer than the allowed window', color: 'warning' },
-  { key: 'gone', label: 'Gone from MSP', hint: 'Lines that have dropped out of the MSP output, kept for reference', color: 'primary' },
+  { key: 'gone', label: 'Gone from MSP', hint: 'Lines that have dropped out of the MSP output, kept for reference', color: 'primary', daily: true },
 ];
 
 /** A card's count for display, or a dash when it is unknown (MOVEX unavailable) or the summary has not arrived. */
