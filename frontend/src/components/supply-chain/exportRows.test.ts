@@ -19,9 +19,23 @@ describe('toExportRows', () => {
 
     expect(Object.keys(first)).toEqual([
       'Buyer', 'MO', 'MO start', 'Item', 'Description', 'Supplier', 'Customer', 'Type', 'Last MSP Status', 'Gone from MSP',
-      'PO line', 'PO status', 'Req qty', 'Requested', 'ETA (confirmed)', 'OK / NG', 'PO action', 'New required (MRP)',
+      'PO cancelled in MOVEX', 'PO raised since MSP file', 'PO line', 'PO status', 'Req qty', 'Requested',
+      'ETA (confirmed)', 'OK / NG', 'PO action', 'New required (MRP)',
       'Category', 'Details / Issue', 'Planners Notes', 'Updated by', 'Updated (UTC)',
     ]);
+  });
+
+  it('writes the corrections to the morning file: a cancelled PO, and the PO raised since', () => {
+    const [cancelled, raised, plain] = toExportRows([
+      row({ poCancelled: true }),
+      row({ poRaisedSinceFile: { poLine: '5311696.1.0', status: '15', entered: '2026-12-03T10:30:00' } }),
+      row(),
+    ]);
+
+    expect(cancelled['PO cancelled in MOVEX']).toBe('Yes');
+    expect(raised['PO raised since MSP file']).toBe('5311696.1.0');
+    expect(plain['PO cancelled in MOVEX']).toBe('');
+    expect(plain['PO raised since MSP file']).toBe('');
   });
 
   it('writes the supplier report\'s action for an open PO line, and leaves it empty for the rest', () => {

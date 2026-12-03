@@ -115,10 +115,28 @@ export interface WorkbenchRow {
    * Absent from a Reporting-Service older than the field, which reads as "no action".
    */
   poAction?: MspRowPoAction | null;
+  /**
+   * A PO raised for the line's item since the MSP file was written, on a line the file says has no PO (or whose PO is
+   * now cancelled). MSP matches POs to MOs by item, so it says a PO exists for the item, not that it covers this MO.
+   * Null or absent when there is none, or it could not be looked for (see `newPosChecked`).
+   */
+  poRaisedSinceFile?: RaisedPo | null;
+  /** The line's PO line is cancelled in MOVEX now (status 99): the line is NG and back in No PO. */
+  poCancelled?: boolean;
 }
 
-/** The six actions of the weekly supplier action report. Fixed, not configurable (2026-11-23). */
-export type PoActionCode = 'CANCEL' | 'CONFIRM' | 'DEFER' | 'BRING_FORWARD' | 'NO_ACTION' | 'NOTE_NO_ACTION';
+/** A PO line raised since the MSP file. `entered` is the server's local time without a zone, like `MspFile.writtenAt`. */
+export interface RaisedPo {
+  poLine: string;
+  status: string | null;
+  entered: string;
+}
+
+/**
+ * The six actions of the weekly supplier action report (fixed, 2026-11-23), and NOT_SENT: a PO released but not yet
+ * printed or sent (status 15), which the report does not list (2026-12-03).
+ */
+export type PoActionCode = 'CANCEL' | 'CONFIRM' | 'DEFER' | 'BRING_FORWARD' | 'NO_ACTION' | 'NOTE_NO_ACTION' | 'NOT_SENT';
 
 /** The supplier report's action shown on an MSP row. */
 export interface MspRowPoAction {
@@ -250,6 +268,8 @@ export interface RowsPage {
   correlationId: string;
   /** Null when no MSP file has been applied for the division yet. */
   mspFile?: MspFile | null;
+  /** False when POs raised since the MSP file could not be looked for: No PO is then the file's view. */
+  newPosChecked?: boolean;
 }
 
 /** The cards. A count is null when it needs MOVEX and MOVEX could not be read. */
@@ -274,6 +294,8 @@ export interface Summary {
   correlationId: string;
   /** The MSP file the No PO, Overdue to order and Gone counts come from; null before the first one is applied. */
   mspFile?: MspFile | null;
+  /** False when POs raised since the MSP file could not be looked for: No PO and Overdue to order are the file's view. */
+  newPosChecked?: boolean;
 }
 
 /** The cards the daily figures keep (everything the Summary counts except the lines gone from MSP). */

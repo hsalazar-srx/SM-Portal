@@ -22,7 +22,7 @@ import GridToolbar from './GridToolbar';
 import { poLineSortKey, type CellValue, type GridState } from './gridModel';
 import PoActionBadge from './PoActionBadge';
 import {
-  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, okNgDisplay, poStatusText,
+  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, lineCorrections, okNgDisplay, poStatusText,
 } from './rowFormat';
 import { selectedRows, toggleLine, togglePage, type Selection } from './selection';
 import { useGridRows } from './useGridRows';
@@ -70,6 +70,9 @@ const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
       <span className="flex flex-col items-start gap-xs">
         {r.buyStatus ? <Badge size="sm" variant={buyStatusVariant(r.buyStatus)}>{r.buyStatus}</Badge> : muted(null)}
         {r.closedDate && <Badge size="sm" variant="neutral">Gone from MSP {r.closedDate}</Badge>}
+        {lineCorrections(r).map(c => (
+          <span key={c.label} title={c.title}><Badge size="sm" variant={c.variant}>{c.label}</Badge></span>
+        ))}
       </span>
     ),
   },

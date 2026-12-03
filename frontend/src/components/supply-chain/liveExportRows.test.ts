@@ -65,6 +65,15 @@ describe('toPoActionSheet', () => {
     expect(toPoActionSheet([poAction({ supplierName: undefined })])[0]['Supplier Name']).toBe('');
   });
 
+  it('leaves out POs not yet sent, so the sheet stays the supplier report\'s lines (status 20 to 74)', () => {
+    const sheet = toPoActionSheet([
+      poAction({ poLine: '5311696.1.0', action: 'NOT_SENT', actionName: 'Not yet sent', status: '15' }),
+      poAction({ poLine: '5306540.1.0' }),
+    ]);
+
+    expect(sheet.map(r => r.PO)).toEqual(['5306540.1.0']);
+  });
+
   it('writes the action in the supplier report\'s words and the real line number', () => {
     const [r] = toPoActionSheet([poAction({ poLine: '5307238.280.1' })]);
 

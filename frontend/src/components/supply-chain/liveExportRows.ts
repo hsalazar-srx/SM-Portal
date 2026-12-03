@@ -64,9 +64,12 @@ export function toPlannedBuySheet(rows: readonly PlannedBuyRow[]): ExportRow[] {
  * the action in the report's words and the real line number (the report itself prints "*" for lines 100 and above),
  * then what the Workbench adds (the supplier's name, which buyers' OPO sheets carry). The report's "Supplier Comments"
  * column is not here: replies are not captured yet.
+ *
+ * POs not yet sent (status 15) are on screen but left out here, so the sheet keeps the report's lines (status 20 to
+ * 74): the supplier has nothing to act on until the PO is sent (2026-12-03).
  */
 export function toPoActionSheet(rows: readonly PoActionRow[]): ExportRow[] {
-  return rows.map(r => ({
+  return rows.filter(r => r.action !== 'NOT_SENT').map(r => ({
     'PO': r.poLine,
     'Warehouse': r.warehouse,
     'Item number': r.item,

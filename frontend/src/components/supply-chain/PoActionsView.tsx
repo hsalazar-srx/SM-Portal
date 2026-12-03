@@ -31,8 +31,12 @@ const SEARCH_HINT = 'PO line, item, description or supplier';
 const searchFields = (r: PoActionRow): CellValue[] =>
   [r.poLine, r.item, r.itemDescription, r.supplier, r.supplierName, r.warehouse];
 
-/** The supplier report's actions, in its order, so sorting by Action groups them as the report does. */
-const ACTION_ORDER: readonly PoActionCode[] = ['CANCEL', 'CONFIRM', 'DEFER', 'BRING_FORWARD', 'NO_ACTION', 'NOTE_NO_ACTION'];
+/**
+ * The supplier report's actions, in its order, so sorting by Action groups them as the report does; then POs not yet
+ * sent, which the report does not list.
+ */
+const ACTION_ORDER: readonly PoActionCode[] =
+  ['CANCEL', 'CONFIRM', 'DEFER', 'BRING_FORWARD', 'NO_ACTION', 'NOTE_NO_ACTION', 'NOT_SENT'];
 
 const outstanding = (r: PoActionRow) =>
   r.orderQty == null ? null : r.orderQty - (r.receivedQty ?? 0);
