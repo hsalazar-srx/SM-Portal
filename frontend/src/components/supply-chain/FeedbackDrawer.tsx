@@ -8,16 +8,18 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Textarea } from '@/components/ui/input';
 import { Caption } from '@/components/ui/typography';
+import { BUILD, buildVersion } from '@/lib/buildInfo';
 import { cn } from '@/lib/utils';
 import supplyChainService, { type FeedbackItem, type FeedbackKind } from '@/services/supplyChainService';
+import { getServerVersions, type ServerVersions } from '@/services/versionService';
 import {
-  KIND_OPTIONS, MAX_TEXT, buildContext, contextLines, feedbackTextProblem, kindLabel, type FeedbackAttach,
+  KIND_OPTIONS, MAX_TEXT, buildContext, contextLines, feedbackTextProblem, type FeedbackAttach,
 } from './feedback';
 import { formatNumber } from './rowFormat';
 
 const PROMPTS: Record<FeedbackKind, string> = {
-  bug: 'What happened, and what did you expect?',
-  idea: 'What would help, and why?',
+  bug: 'What happened, and what did you expect to see?',
+  idea: 'What would you change, and how would it help you?',
   question: 'What would you like to know?',
 };
 
@@ -34,13 +36,26 @@ function FeedbackForm({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<FeedbackItem | null>(null);
+  const [servers, setServers] = useState<ServerVersions | null>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
-  // Built once per opening: the same object is shown and sent.
-  const context = useMemo(() => buildContext(tab, attach, navigator.userAgent), [tab, attach]);
+  // What is shown is what is sent. The servers' builds join it when they arrive; sending before then is fine.
+  const context = useMemo(
+    () => buildContext(tab, attach, {
+      browser: navigator.userAgent,
+      versions: { app: buildVersion(BUILD), portal: servers?.portal, reporting: servers?.reporting },
+    }),
+    [tab, attach, servers],
+  );
   const problem = text.length > MAX_TEXT ? feedbackTextProblem(text) : null;
 
   useEffect(() => { closeButton.current?.focus(); }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getServerVersions().then(v => { if (!cancelled) setServers(v); });
+    return () => { cancelled = true; };
+  }, []);
 
   async function send() {
     const why = feedbackTextProblem(text);
@@ -65,7 +80,9 @@ function FeedbackForm({
           <div>
             <Caption className="uppercase tracking-wide">Supply Chain Workbench</Caption>
             <h2 className="text-lg font-semibold text-text">
-              {attach?.rowKeys?.length ? 'Report a problem with these lines' : 'Feedback or a problem'}
+              {attach?.rowKeys?.length
+                ? `Feedback on ${attach.rowKeys.length === 1 ? 'this line' : 'these lines'}`
+                : 'Share feedback'}
             </h2>
           </div>
           <Button ref={closeButton} variant="tertiary" size="sm" onClick={onClose} aria-label="Close feedback">
@@ -76,13 +93,13 @@ function FeedbackForm({
 
       <DrawerBody className="flex-1 space-y-lg overflow-y-auto">
         {sent ? (
-          <Alert kind="success" title={`Sent as item ${sent.id}`}>
-            <p>Thank you. You can follow it, and see the answer, in the Feedback tab.</p>
+          <Alert kind="success" title={`Thank you: sent as item ${sent.id}`}>
+            <p>You can follow it, and see the answer, in the Feedback tab.</p>
           </Alert>
         ) : (
           <>
             <fieldset className="space-y-sm">
-              <legend className="text-sm font-medium text-text">What is it?</legend>
+              <legend className="text-sm font-medium text-text">What would you like to share?</legend>
               <div role="radiogroup" className="grid gap-sm sm:grid-cols-3">
                 {KIND_OPTIONS.map(option => (
                   <label
@@ -121,7 +138,8 @@ function FeedbackForm({
             <section className="space-y-sm" aria-labelledby="feedback-context-heading">
               <h3 id="feedback-context-heading" className="text-sm font-medium text-text">Sent with it</h3>
               <p className="text-xs text-text-weak">
-                So IT can see where you were. Your name and role come from your sign-in. Nothing else from the screen is sent.
+                So IT can see where you were and which version you had. Your name and role come from your sign-in.
+                Nothing else from the screen is sent.
               </p>
               <dl className="divide-y divide-outline rounded-md border border-outline text-sm">
                 {contextLines(context).map(([term, value]) => (
@@ -144,7 +162,7 @@ function FeedbackForm({
         ) : (
           <div className="flex gap-sm">
             <Button onClick={() => void send()} disabled={sending || !text.trim() || problem !== null}>
-              {sending ? 'Sending…' : `Send ${kindLabel(kind).toLowerCase()}`}
+              {sending ? 'Sending…' : 'Send'}
             </Button>
             <Button variant="secondary" onClick={onClose} disabled={sending}>Cancel</Button>
           </div>

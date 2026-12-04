@@ -163,7 +163,7 @@ export default function FeedbackTab({ role, refreshKey }: { role: SupplyChainRol
   return (
     <div className="space-y-md">
       <p className="text-sm text-text-weak">
-        Problems, ideas and questions about the Workbench, newest first. Use <strong>Feedback or a problem</strong> above to
+        Issues, improvements and questions about the Workbench, newest first. Use <strong>Share feedback</strong> above to
         add one; managers set the status and answer here.
       </p>
 

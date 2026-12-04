@@ -19,46 +19,59 @@ export const MAX_ROWS = 10;
 /** The longest browser description kept: enough to tell Chrome from Edge and the version. */
 const MAX_BROWSER = 200;
 
-/** Where a problem was raised from, beyond the tab: the list, its division and the lines ticked. */
+/** Where feedback was raised from, beyond the tab: the list, its division and the lines ticked. */
 export interface FeedbackAttach {
   view?: string;
   division?: string;
   rowKeys?: readonly string[];
 }
 
-/**
- * What goes with an item: the tab, the list and lines it was raised from, and the browser. Shown to the person before
- * it is sent. Lines past MAX_ROWS, or past what fits the server's limit, are counted in `moreRows` instead.
- */
-export function buildContext(tab: string, attach: FeedbackAttach | null, browser: string): Record<string, unknown> {
-  const context: Record<string, unknown> = { tab };
-  if (attach?.view) context.view = attach.view;
-  if (attach?.division) context.division = attach.division;
-  const keys = attach?.rowKeys ?? [];
-  context.browser = browser.slice(0, MAX_BROWSER);
-  if (keys.length === 0) return context;
-
-  let kept = Math.min(keys.length, MAX_ROWS);
-  const withRows = (count: number) => {
-    const { browser: b, ...rest } = context;
-    return {
-      ...rest,
-      rows: keys.slice(0, count),
-      ...(keys.length > count ? { moreRows: keys.length - count } : {}),
-      browser: b,
-    };
-  };
-  while (kept > 0 && JSON.stringify(withRows(kept)).length > MAX_CONTEXT) kept--;
-  return kept > 0 ? withRows(kept) : { ...context, moreRows: keys.length };
+/** The builds answering: the page's own ("0.2.0+4af23a7"), and the portal's and Reporting-Service's when known. */
+export interface FeedbackVersions {
+  app: string;
+  portal?: string | null;
+  reporting?: string | null;
 }
 
-const KINDS: Record<string, string> = { bug: 'Problem', idea: 'Idea', question: 'Question' };
+/**
+ * What goes with an item: the tab, the list and lines it was raised from, the builds, and the browser. Shown to the
+ * person before it is sent. Lines past MAX_ROWS, or past what fits the server's limit, are counted in `moreRows`
+ * instead; the builds are never dropped.
+ */
+export function buildContext(
+  tab: string, attach: FeedbackAttach | null, env: { browser: string; versions: FeedbackVersions },
+): Record<string, unknown> {
+  const head: Record<string, unknown> = { tab };
+  if (attach?.view) head.view = attach.view;
+  if (attach?.division) head.division = attach.division;
+
+  const tail: Record<string, unknown> = { app: env.versions.app };
+  if (env.versions.portal) tail.portal = env.versions.portal;
+  if (env.versions.reporting) tail.reporting = env.versions.reporting;
+  tail.browser = env.browser.slice(0, MAX_BROWSER);
+
+  const keys = attach?.rowKeys ?? [];
+  if (keys.length === 0) return { ...head, ...tail };
+
+  const withRows = (count: number) => ({
+    ...head,
+    ...(count > 0 ? { rows: keys.slice(0, count) } : {}),
+    ...(keys.length > count ? { moreRows: keys.length - count } : {}),
+    ...tail,
+  });
+  let kept = Math.min(keys.length, MAX_ROWS);
+  while (kept > 0 && JSON.stringify(withRows(kept)).length > MAX_CONTEXT) kept--;
+  return withRows(kept);
+}
+
+// What people read. The stored codes stay bug, idea and question (2026-12-04: wording made constructive).
+const KINDS: Record<string, string> = { bug: 'Issue', idea: 'Improvement', question: 'Question' };
 
 /** The three kinds offered, in order, with what each is for. */
 export const KIND_OPTIONS = [
-  { value: 'bug', label: 'Problem', hint: 'Something is wrong or does not work' },
-  { value: 'idea', label: 'Idea', hint: 'Something that would help' },
-  { value: 'question', label: 'Question', hint: 'Something you are not sure about' },
+  { value: 'bug', label: 'Issue', hint: "Something isn't working, is missing or looks wrong" },
+  { value: 'idea', label: 'Improvement', hint: 'A change that would make your work easier' },
+  { value: 'question', label: 'Question', hint: "You're not sure how something works or what it means" },
 ] as const;
 
 export function kindLabel(kind: string): string {
@@ -68,8 +81,9 @@ export function kindLabel(kind: string): string {
 const STATUSES: Record<string, { label: string; variant: BadgeVariant }> = {
   new: { label: 'New', variant: 'info' },
   'in-progress': { label: 'In progress', variant: 'warning' },
-  fixed: { label: 'Fixed', variant: 'success' },
-  'wont-fix': { label: "Won't fix", variant: 'neutral' },
+  // "Done" and "Not planned" read right for an issue, an improvement or a question alike.
+  fixed: { label: 'Done', variant: 'success' },
+  'wont-fix': { label: 'Not planned', variant: 'neutral' },
   answered: { label: 'Answered', variant: 'success' },
 };
 
@@ -99,6 +113,10 @@ export function contextLines(context: Record<string, unknown>): [string, string]
     const listed = rows.join(', ');
     lines.push(['Lines', more > 0 ? `${listed}${listed ? ' and ' : ''}${formatNumber(more)} more` : listed]);
   }
+
+  const versions = ([['Page', 'app'], ['Portal', 'portal'], ['Reporting', 'reporting']] as const)
+    .flatMap(([label, key]) => (text(context[key]) ? [`${label} ${text(context[key])}`] : []));
+  if (versions.length > 0) lines.push(['Versions', versions.join(' · ')]);
 
   const browser = text(context.browser);
   if (browser) lines.push(['Browser', browser]);

@@ -11,7 +11,7 @@ import {
 } from './bulkEdit';
 import { fieldLabel, textProblem } from './entryEdit';
 import { lineCount } from './rowFormat';
-import { useReportProblem } from './reportProblemContext';
+import { useGiveFeedback } from './giveFeedbackContext';
 
 /** Problems listed under a finished run before "and N more". */
 const MAX_LISTED = 8;
@@ -51,7 +51,7 @@ export default function BulkBar({
   const [details, setDetails] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const controller = useRef<AbortController | null>(null);
-  const reportProblem = useReportProblem();
+  const giveFeedback = useGiveFeedback();
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -139,13 +139,13 @@ export default function BulkBar({
             <Button size="sm" variant="secondary" disabled={locked || busy} onClick={() => ask('')}>Clear Details</Button>
           )}
           <Button size="sm" variant="tertiary" disabled={phase.kind === 'running'} onClick={onClearSelection}>Clear selection</Button>
-          {reportProblem && (
+          {giveFeedback && (
             <Button
               size="sm"
               variant="tertiary"
-              onClick={() => reportProblem({ view: 'msp', division, rowKeys: selected.map(r => r.lineKey) })}
+              onClick={() => giveFeedback({ view: 'msp', division, rowKeys: selected.map(r => r.lineKey) })}
             >
-              Report a problem with {selected.length === 1 ? 'this line' : 'these lines'}
+              Give feedback on {selected.length === 1 ? 'this line' : 'these lines'}
             </Button>
           )}
         </div>

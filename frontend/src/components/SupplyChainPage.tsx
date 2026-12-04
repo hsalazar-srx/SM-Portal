@@ -17,7 +17,7 @@ import FeedbackDrawer from '@/components/supply-chain/FeedbackDrawer';
 import FeedbackTab from '@/components/supply-chain/FeedbackTab';
 import WorkbenchTab from '@/components/supply-chain/WorkbenchTab';
 import type { FeedbackAttach } from '@/components/supply-chain/feedback';
-import { ReportProblemContext } from '@/components/supply-chain/reportProblemContext';
+import { GiveFeedbackContext } from '@/components/supply-chain/giveFeedbackContext';
 import type { WorkbenchPreset } from '@/components/supply-chain/workbenchState';
 import {
   canRunSupplyChainReports,
@@ -57,7 +57,7 @@ export default function SupplyChainPage() {
   // The feedback panel: open with what it was raised from (null from the Feedback button), or closed.
   const [feedback, setFeedback] = useState<{ attach: FeedbackAttach | null } | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(0);
-  const reportProblem = useCallback((attach: FeedbackAttach) => setFeedback({ attach }), []);
+  const giveFeedback = useCallback((attach: FeedbackAttach) => setFeedback({ attach }), []);
   const closeFeedback = useCallback(() => setFeedback(null), []);
   const onFeedbackSent = useCallback(() => setFeedbackSent(n => n + 1), []);
 
@@ -131,13 +131,13 @@ export default function SupplyChainPage() {
         )}
 
         {role && (
-          <ReportProblemContext.Provider value={reportProblem}>
-            {/* Context bar: who the portal thinks you are, what that allows, and where to say something is wrong. */}
+          <GiveFeedbackContext.Provider value={giveFeedback}>
+            {/* Context bar: who the portal thinks you are, what that allows, and where to share feedback. */}
             <div className="flex flex-wrap items-center gap-sm rounded-md border border-outline bg-surface px-md py-sm">
               <Badge variant="primary">{roleLabel(role)}</Badge>
               <span className="text-sm text-text-weak">{roleGuidance(role)}</span>
               <Button variant="secondary" size="sm" className="ml-auto" onClick={() => setFeedback({ attach: null })}>
-                Feedback or a problem
+                Share feedback
               </Button>
             </div>
 
@@ -169,7 +169,7 @@ export default function SupplyChainPage() {
               onClose={closeFeedback}
               onSent={onFeedbackSent}
             />
-          </ReportProblemContext.Provider>
+          </GiveFeedbackContext.Provider>
         )}
       </div>
 

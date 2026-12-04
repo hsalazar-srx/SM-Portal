@@ -1,5 +1,6 @@
 // src/components/PageFooter.tsx
 import { Caption } from '@/components/ui/typography';
+import { BUILD, buildLabel, builtText } from '@/lib/buildInfo';
 import { SUPPORT_EMAIL } from '@/lib/support';
 
 interface PageFooterProps {
@@ -20,6 +21,9 @@ export default function PageFooter({ context = 'Internal Portal' }: PageFooterPr
           >
             Support
           </a>
+          {/* Which build this page is, so a screenshot or a call to support says what it was seen on. */}
+          {' • '}
+          <span title={builtText(BUILD) || undefined}>{buildLabel(BUILD)}</span>
         </Caption>
       </div>
     </footer>

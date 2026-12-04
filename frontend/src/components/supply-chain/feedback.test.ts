@@ -5,22 +5,33 @@ import {
 } from './feedback';
 
 const BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
+const ENV = { browser: BROWSER, versions: { app: '0.2.0+4af23a7' } };
 
 describe('buildContext', () => {
-  it('says which tab the person was on and which browser they used', () => {
-    expect(buildContext('dashboard', null, BROWSER)).toEqual({ tab: 'dashboard', browser: BROWSER });
+  it('says which tab the person was on, which build of the page they had, and which browser', () => {
+    expect(buildContext('dashboard', null, ENV)).toEqual({ tab: 'dashboard', app: '0.2.0+4af23a7', browser: BROWSER });
   });
 
-  it('attaches the list, division and lines a problem was raised from', () => {
-    const context = buildContext('workbench', { view: 'msp', division: 'D', rowKeys: ['9118010|ITEM1|1'] }, BROWSER);
+  it('adds the portal and Reporting-Service builds when they are known', () => {
+    const context = buildContext('feedback', null, {
+      browser: BROWSER, versions: { app: '0.2.0+4af23a7', portal: '1.0.0+4af23a7', reporting: null },
+    });
 
-    expect(context).toEqual({ tab: 'workbench', view: 'msp', division: 'D', rows: ['9118010|ITEM1|1'], browser: BROWSER });
+    expect(context).toEqual({ tab: 'feedback', app: '0.2.0+4af23a7', portal: '1.0.0+4af23a7', browser: BROWSER });
+  });
+
+  it('attaches the list, division and lines the feedback was raised from', () => {
+    const context = buildContext('workbench', { view: 'msp', division: 'D', rowKeys: ['9118010|ITEM1|1'] }, ENV);
+
+    expect(context).toEqual({
+      tab: 'workbench', view: 'msp', division: 'D', rows: ['9118010|ITEM1|1'], app: '0.2.0+4af23a7', browser: BROWSER,
+    });
   });
 
   it(`keeps at most ${MAX_ROWS} lines, and says how many more there were`, () => {
     const keys = Array.from({ length: MAX_ROWS + 5 }, (_, i) => `MO${i}|ITEM|1`);
 
-    const context = buildContext('workbench', { view: 'msp', rowKeys: keys }, BROWSER);
+    const context = buildContext('workbench', { view: 'msp', rowKeys: keys }, ENV);
 
     expect(context.rows).toEqual(keys.slice(0, MAX_ROWS));
     expect(context.moreRows).toBe(5);
@@ -29,22 +40,24 @@ describe('buildContext', () => {
   it(`never exceeds the server's ${MAX_CONTEXT}-character limit, even with long keys and a long browser name`, () => {
     const keys = Array.from({ length: MAX_ROWS }, (_, i) => `${'X'.repeat(300)}${i}`);
 
-    const context = buildContext('workbench', { view: 'msp', rowKeys: keys }, 'B'.repeat(5000));
+    const context = buildContext('workbench', { view: 'msp', rowKeys: keys }, { ...ENV, browser: 'B'.repeat(5000) });
 
     expect(JSON.stringify(context).length).toBeLessThanOrEqual(MAX_CONTEXT);
     expect((context.rows as string[]).length).toBeGreaterThan(0);
     expect(context.moreRows).toBe(MAX_ROWS - (context.rows as string[]).length);
+    expect(context.app).toBe('0.2.0+4af23a7');   // the build is never dropped to make room
   });
 
   it('leaves out an empty list of lines', () => {
-    expect(buildContext('workbench', { view: 'ppw', rowKeys: [] }, BROWSER)).not.toHaveProperty('rows');
+    expect(buildContext('workbench', { view: 'ppw', rowKeys: [] }, ENV)).not.toHaveProperty('rows');
   });
 });
 
 describe('contextLines', () => {
   it('lists what will be sent in words the person reads, in a fixed order', () => {
     const lines = contextLines({
-      tab: 'workbench', view: 'msp', division: 'D', rows: ['A|1|1', 'B|2|1'], moreRows: 3, browser: BROWSER,
+      tab: 'workbench', view: 'msp', division: 'D', rows: ['A|1|1', 'B|2|1'], moreRows: 3,
+      app: '0.2.0+4af23a7', portal: '1.0.0+4af23a7', reporting: '1.0.0+d7bfb3d', browser: BROWSER,
     });
 
     expect(lines).toEqual([
@@ -52,8 +65,13 @@ describe('contextLines', () => {
       ['List', 'MSP lines'],
       ['Division', 'D'],
       ['Lines', 'A|1|1, B|2|1 and 3 more'],
+      ['Versions', 'Page 0.2.0+4af23a7 · Portal 1.0.0+4af23a7 · Reporting 1.0.0+d7bfb3d'],
       ['Browser', BROWSER],
     ]);
+  });
+
+  it('lists only the versions it has', () => {
+    expect(contextLines({ app: '0.2.0+4af23a7' })).toEqual([['Versions', 'Page 0.2.0+4af23a7']]);
   });
 
   it('shows only what is there', () => {
@@ -100,15 +118,16 @@ describe('responseProblem', () => {
 });
 
 describe('labels', () => {
-  it.each([['bug', 'Problem'], ['idea', 'Idea'], ['question', 'Question']])('names the %s kind', (kind, label) => {
+  // The stored codes stay bug, idea, question, fixed and wont-fix; only what people read changes (2026-12-04).
+  it.each([['bug', 'Issue'], ['idea', 'Improvement'], ['question', 'Question']])('names the %s kind', (kind, label) => {
     expect(kindLabel(kind)).toBe(label);
   });
 
   it.each([
     ['new', 'New', 'info'],
     ['in-progress', 'In progress', 'warning'],
-    ['fixed', 'Fixed', 'success'],
-    ['wont-fix', "Won't fix", 'neutral'],
+    ['fixed', 'Done', 'success'],
+    ['wont-fix', 'Not planned', 'neutral'],
     ['answered', 'Answered', 'success'],
   ] as const)('names the %s status and colours it', (status, label, variant) => {
     expect(statusLabel(status)).toBe(label);
