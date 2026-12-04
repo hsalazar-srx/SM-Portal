@@ -9,6 +9,8 @@ older build cannot undo) when they apply.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-04
+
 Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/workbench-live-corrections`,
 `feat/workbench-feedback`, `feat/workbench-two-tabs`, `feat/workbench-field-updated`).
 
@@ -37,7 +39,7 @@ Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/w
   confirmed meaning, such as 70, shows the code alone. Downloads keep the code.
 - **Plan orders and POs are labelled:** **PLO** before a PPW plan order, **PO** before an MSP line's PO line. Downloads
   keep the bare numbers.
-- **Requires:** Reporting-Service with the feedback endpoints, the health `version` field, `includePoOnly` on rows and
+- **Requires:** Reporting-Service 1.1.0 or later: with the feedback endpoints, the health `version` field, `includePoOnly` on rows and
   the per-field stamps on `entry` (`categoryUpdated` and the others). An older one shows no "updated" lines.
 
 ## 0.2.0
