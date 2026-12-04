@@ -1902,6 +1902,9 @@ Signed in as someone in `pur-manager` or `pur-admin`, open **Supply Chain → Wo
 - MSP lines include **PO only** rows (open PO lines on no MSP line). Filter the MO column to "PO only" and note how
   many there are per division: that count is the coverage figure the two-tabs change was waiting for.
 - **Download as Open PO actions** gives the supplier report's layout.
+- Plan orders show **PLO** in front and PO lines **PO**; a download has the bare numbers.
+- A Category, Details or Planners Notes that holds text shows "updated 04 Dec" (the day it changed) underneath, with who changed it on
+  hover. None anywhere means Reporting-Service is older than the per-field stamps (its schema 4).
 - If a "PO-only lines are missing" warning shows, the open PO lines could not be read: try Refresh. If it never goes,
   Reporting-Service may be older than the portal (no `includePoOnly`).
 - In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true&includePoOnly=true`,

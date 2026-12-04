@@ -10,7 +10,7 @@ older build cannot undo) when they apply.
 ## Unreleased
 
 Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/workbench-live-corrections`,
-`feat/workbench-feedback`, `feat/workbench-two-tabs`).
+`feat/workbench-feedback`, `feat/workbench-two-tabs`, `feat/workbench-field-updated`).
 
 - **MSP lines name the morning file their daily columns come from.** "Buy status" is renamed **Last MSP Status**.
 - **Live corrections to the morning file:**
@@ -30,7 +30,15 @@ Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/w
   - open PO lines on no MSP line show as **PO only** rows (**Show PO-only lines**, on by default);
   - the supplier report's layout downloads from MSP lines (**Download as Open PO actions**);
   - an MSP line with a PO action also offers the Open PO categories.
-- **Requires:** Reporting-Service with the feedback endpoints, the health `version` field and `includePoOnly` on rows.
+- **Each written field shows when it was last changed:** "updated 04 Dec" under Category, Details / Issue and
+  Planners Notes, in the person's own time zone, with the year when it is not this year; who and when on hover.
+- **PO status says what it means:** "35 · Confirmed", "51 · Received, in inspection", "99 · Cancelled" and so on, in
+  the cell and the column's filter list (meanings from the vault's MPLINE status reference). A status without a
+  confirmed meaning, such as 70, shows the code alone. Downloads keep the code.
+- **Plan orders and POs are labelled:** **PLO** before a PPW plan order, **PO** before an MSP line's PO line. Downloads
+  keep the bare numbers.
+- **Requires:** Reporting-Service with the feedback endpoints, the health `version` field, `includePoOnly` on rows and
+  the per-field stamps on `entry` (`categoryUpdated` and the others). An older one shows no "updated" lines.
 
 ## 0.2.0
 

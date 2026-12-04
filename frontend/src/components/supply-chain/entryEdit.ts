@@ -2,6 +2,7 @@
 // Uses skill: architecture/ui-ux-best-practices
 import {
   EntryConflictError,
+  fieldStampKey,
   type Category,
   type CategoryView,
   type EntryField,
@@ -160,17 +161,19 @@ const isNewer = (candidate: string | null, current: string | null) =>
   candidate !== null && (current === null || candidate >= current);
 
 /**
- * The rows with one saved field put on its line. Only that field (and the "updated by / when" stamp, if it is
- * newer) is taken: two cells of one line can save at the same time, and the answer to the first must not undo the
- * second. The same list comes back if the line is not on this page.
+ * The rows with one saved field put on its line. Only that field, its own stamp and the line's "updated by / when"
+ * stamp are taken, each stamp only if it is newer: two cells of one line can save at the same time, and the answer to
+ * the first must not undo the second. The same list comes back if the line is not on this page.
  */
 export function withEntry<T extends EntryRow>(rows: T[], lineKey: string, field: EntryField, saved: LineEntry): T[] {
   if (!rows.some(r => r.lineKey === lineKey)) return rows;
+  const key = fieldStampKey(field);
   return rows.map(r => {
     if (r.lineKey !== lineKey) return r;
     const stamp = isNewer(saved.updatedUtc, r.entry.updatedUtc)
       ? { updatedBy: saved.updatedBy, updatedUtc: saved.updatedUtc }
       : {};
-    return { ...r, entry: { ...r.entry, [field]: saved[field], ...stamp } };
+    const fieldStamp = isNewer(saved[key]?.utc ?? null, r.entry[key]?.utc ?? null) ? { [key]: saved[key] } : {};
+    return { ...r, entry: { ...r.entry, [field]: saved[field], ...stamp, ...fieldStamp } };
   });
 }

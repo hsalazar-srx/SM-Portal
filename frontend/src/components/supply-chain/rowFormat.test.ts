@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DAILY_MARK,
   buyStatusVariant,
   dateText,
+  fieldUpdated,
   freshnessCaption,
   etaText,
   lineCorrections,
@@ -12,6 +13,7 @@ import {
   okNgDisplay,
   poActionOrder,
   poActionVariant,
+  poStatusLabel,
   poStatusText,
   updatedText,
   utcText,
@@ -73,7 +75,7 @@ describe('lineCorrections', () => {
       .toEqual(['PO cancelled in MOVEX', 'PO raised since the MSP file: 5311696.1.0']);
   });
 });
-import type { LiveFields } from '@/services/supplyChainService';
+import type { LineEntry, LiveFields } from '@/services/supplyChainService';
 
 const live = (over: Partial<LiveFields> = {}): LiveFields =>
   ({ state: 'Found', poStatus: '35', eta: '2026-11-27', requestedDate: '2026-11-03', ...over });
@@ -135,6 +137,36 @@ describe('poStatusText', () => {
     expect(poStatusText(live())).toBe('35');
     expect(poStatusText(live({ state: 'None', poStatus: null }))).toBe('—');
     expect(poStatusText(live({ state: 'Unavailable', poStatus: null }))).toBe('?');
+  });
+});
+
+describe('poStatusLabel', () => {
+  it.each([
+    ['15', '15 · Not yet sent'],
+    ['20', '20 · Sent, not confirmed'],
+    ['35', '35 · Confirmed'],
+    ['51', '51 · Received, in inspection'],
+    ['75', '75 · Put away, awaiting invoice'],
+    ['85', '85 · Invoice matched'],
+    ['99', '99 · Cancelled'],
+  ])('puts what status %s means after the code, so the filter lists say it too', (code, label) => {
+    expect(poStatusLabel(live({ poStatus: code }))).toBe(label);
+  });
+
+  it('shows the code alone when its meaning is not confirmed (70) or not known', () => {
+    expect(poStatusLabel(live({ poStatus: '70' }))).toBe('70');
+    expect(poStatusLabel(live({ poStatus: '77' }))).toBe('77');
+  });
+
+  it('keeps the dash and the question mark', () => {
+    expect(poStatusLabel(live({ state: 'None', poStatus: null }))).toBe('—');
+    expect(poStatusLabel(live({ state: 'Unavailable', poStatus: null }))).toBe('?');
+  });
+
+  it('sorts by code, since every label starts with its two digits', () => {
+    const labels = ['99', '15', '75', '20'].map(s => poStatusLabel(live({ poStatus: s })));
+
+    expect([...labels].sort()).toEqual(['15 · Not yet sent', '20 · Sent, not confirmed', '75 · Put away, awaiting invoice', '99 · Cancelled']);
   });
 });
 
@@ -236,5 +268,64 @@ describe('updatedText', () => {
       updatedBy: String.raw`SRXGLOBAL\ypkhor10`, updatedUtc: '2026-11-10T01:00:00' };
 
     expect(updatedText(entry)).toBe('ypkhor10 · 2026-11-10');
+  });
+});
+
+describe('fieldUpdated', () => {
+  // Node follows TZ when it changes, so the person's time zone can be set per test.
+  beforeEach(() => { vi.stubEnv('TZ', 'Australia/Sydney'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const buyer = String.raw`SRXGLOBAL\ypkhor10`;
+  const lateInTheUtcDay = { by: buyer, utc: '2026-12-03T20:00:00' };   // 07:00 on the 4th in Sydney (UTC+11)
+  const base: LineEntry = { category: null, details: null, plannersNotes: null, updatedBy: null, updatedUtc: null };
+
+  const now = new Date('2026-12-10T01:00:00Z');
+
+  it("shows the day the field was changed in the person's own time, with who and when in full on hover", () => {
+    const shown = fieldUpdated({ ...base, category: 'Expediting', categoryUpdated: lateInTheUtcDay }, 'category', now);
+
+    expect(shown).toEqual({ text: 'updated 04 Dec', title: 'Changed by ypkhor10 on 2026-12-04 07:00' });
+  });
+
+  it('adds the year when it is not this year, so a value carried over from last year is not taken for a recent one', () => {
+    const old: LineEntry = { ...base, details: 'DHL', detailsUpdated: { by: buyer, utc: '2025-11-20T01:00:00' } };
+
+    expect(fieldUpdated(old, 'details', now)?.text).toBe('updated 20 Nov 2025');
+  });
+
+  it("decides the year in the person's time: late on 31 December UTC is already the new year in Sydney", () => {
+    const newYear: LineEntry = { ...base, details: 'DHL', detailsUpdated: { by: buyer, utc: '2026-12-31T20:00:00' } };
+
+    expect(fieldUpdated(newYear, 'details', new Date('2027-01-02T01:00:00Z'))?.text).toBe('updated 01 Jan');
+  });
+
+  it('follows the time zone: the same change is earlier on the 4th in Kuala Lumpur', () => {
+    vi.stubEnv('TZ', 'Asia/Kuala_Lumpur');
+
+    const shown = fieldUpdated({ ...base, details: 'DHL', detailsUpdated: lateInTheUtcDay }, 'details');
+
+    expect(shown?.title).toBe('Changed by ypkhor10 on 2026-12-04 04:00');
+  });
+
+  it("uses that field's own stamp, not another field's or the line's", () => {
+    const entry: LineEntry = {
+      ...base, category: 'Expediting', details: 'DHL',
+      categoryUpdated: { by: 'first', utc: '2026-11-01T01:00:00' },
+      detailsUpdated: { by: 'second', utc: '2026-11-20T01:00:00' },
+      updatedBy: 'second', updatedUtc: '2026-11-20T01:00:00',
+    };
+
+    expect(fieldUpdated(entry, 'category', now)?.text).toBe('updated 01 Nov');
+    expect(fieldUpdated(entry, 'details')?.title).toBe('Changed by second on 2026-11-20 12:00');
+  });
+
+  it('shows nothing under an empty field, even one that was cleared', () => {
+    expect(fieldUpdated({ ...base, plannersNotesUpdated: lateInTheUtcDay }, 'plannersNotes')).toBeNull();
+  });
+
+  it('shows nothing for a field never changed, or from a Reporting-Service that does not send the stamps', () => {
+    expect(fieldUpdated({ ...base, category: 'Expediting', categoryUpdated: null }, 'category')).toBeNull();
+    expect(fieldUpdated({ ...base, category: 'Expediting' }, 'category')).toBeNull();
   });
 });

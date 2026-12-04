@@ -1,6 +1,8 @@
 // src/components/supply-chain/rowFormat.ts
 // Uses skill: architecture/ui-ux-best-practices
-import type { LineEntry, LiveFields, MspFile, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
+import {
+  fieldStampKey, type EntryField, type LineEntry, type LiveFields, type MspFile, type PoActionCode, type WorkbenchRow,
+} from '@/services/supplyChainService';
 
 type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
@@ -72,6 +74,42 @@ export function etaText(live: LiveFields): string {
 /** The PO line's status. The server leaves it null unless MOVEX holds the line. */
 export function poStatusText(live: LiveFields): string {
   return live.state === 'Unavailable' ? UNKNOWN : (live.poStatus ?? DASH);
+}
+
+/**
+ * What each PO line status means. The status is MPLINE.IBPUSL, the line's lowest across its sub-lines. Source: vault
+ * m3-knowledge/tables/mpline-purchase-order-lines.md, "Status Reference" (last verified 2026-12-03). Infor's meaning
+ * unless noted:
+ *  - 15 is named as the Workbench names it elsewhere ("Not yet sent", NOT_SENT);
+ *  - 51 is SRX's reading, verified from MPLIND on 2026-11-24 (it can stay at 51 after inspection, the 51/80 lines);
+ *  - 75 was confirmed by a live receipt test, 2026-10-29;
+ *  - 80 is Max Wittmann's (2026-11-24), and 99 a buyer's (2026-12-03).
+ * 70 and any code missing here show the code alone: nothing confirms what they mean.
+ */
+const PO_STATUS: Record<string, string> = {
+  '12': 'Needs authorisation',
+  '15': 'Not yet sent',
+  '20': 'Sent, not confirmed',
+  '31': 'Date confirmed',
+  '32': 'Price confirmed',
+  '33': 'Date and price confirmed, not approved',
+  '35': 'Confirmed',
+  '40': 'Shipment advised',
+  '45': 'Notified for transport',
+  '50': 'Received, to inspect',
+  '51': 'Received, in inspection',
+  '65': 'Inspected',
+  '75': 'Put away, awaiting invoice',
+  '80': 'Invoicing not completed',
+  '85': 'Invoice matched',
+  '99': 'Cancelled',
+};
+
+/** The status with its meaning ("35 · Confirmed"), as the screen and its filter show it. Downloads keep the code. */
+export function poStatusLabel(live: LiveFields): string {
+  const code = poStatusText(live);
+  const meaning = PO_STATUS[code];
+  return meaning ? `${code} · ${meaning}` : code;
 }
 
 const numberFormat = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 2 });
@@ -166,6 +204,32 @@ export function lineCorrections(row: Pick<WorkbenchRow, 'poCancelled' | 'poRaise
     });
   }
   return shown;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// Fixed English names, not the browser's locale, so every buyer sees the same text.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/**
+ * The small line under a Category, Details or Planners Notes cell: the day that field was last changed, in the
+ * person's own time zone ("updated 04 Dec", with the year only when it is not this year), with who and when in full
+ * on hover. Nothing under an empty field (its clearing is in the history) or one without a stamp (never changed, or
+ * a Reporting-Service older than schema 4).
+ */
+export function fieldUpdated(
+  entry: LineEntry, field: EntryField, now: Date = new Date(),
+): { text: string; title: string } | null {
+  const stamp = entry[fieldStampKey(field)];
+  if (!stamp || !entry[field]) return null;
+  const at = new Date(`${stamp.utc}Z`);
+  if (Number.isNaN(at.getTime())) return null;
+  const day = pad(at.getDate());
+  const year = at.getFullYear();
+  return {
+    text: `updated ${day} ${MONTHS[at.getMonth()]}${year === now.getFullYear() ? '' : ` ${year}`}`,
+    title: `Changed by ${shortUser(stamp.by)} on ${year}-${pad(at.getMonth() + 1)}-${day} ${pad(at.getHours())}:${pad(at.getMinutes())}`,
+  };
 }
 
 /** Who last changed the line and on which day, or "never". The stamp is UTC, written without a zone. */

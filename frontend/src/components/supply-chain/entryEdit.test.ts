@@ -292,6 +292,34 @@ describe('withEntry', () => {
     expect(after[0]).toBe(rows[0]);
   });
 
+  it("takes the saved field's own stamp and leaves the other fields' stamps alone", () => {
+    const theirs = { by: 'u1', utc: '2026-11-12T01:00:05' };
+    const rows = [row('a', { details: 'DHL', detailsUpdated: theirs })];
+
+    const after = withEntry(rows, 'a', 'category', entry({
+      category: 'Expediting', categoryUpdated: { by: 'u2', utc: '2026-11-12T01:00:09' }, detailsUpdated: null,
+    }));
+
+    expect(after[0].entry.categoryUpdated).toEqual({ by: 'u2', utc: '2026-11-12T01:00:09' });
+    expect(after[0].entry.detailsUpdated).toBe(theirs);
+  });
+
+  it("never takes a field's stamp older than the one shown: a late answer must not undo a later save of that field", () => {
+    const later = { by: 'u2', utc: '2026-11-12T01:00:09' };
+    const rows = [row('a', { category: 'Received', categoryUpdated: later })];
+
+    const after = withEntry(rows, 'a', 'category',
+      entry({ category: 'Received', categoryUpdated: { by: 'u1', utc: '2026-11-12T01:00:02' } }));
+
+    expect(after[0].entry.categoryUpdated).toBe(later);
+  });
+
+  it('keeps the row as it was when the server sends no field stamps (a Reporting-Service older than schema 4)', () => {
+    const after = withEntry([row('a')], 'a', 'category', entry({ category: 'x' }));
+
+    expect(after[0].entry).not.toHaveProperty('categoryUpdated');
+  });
+
   it('returns the same list when the line is not on this page', () => {
     const rows = [row('a')];
 

@@ -1,7 +1,7 @@
 // src/components/supply-chain/entryColumns.tsx
 // Uses skill: architecture/ui-ux-best-practices
 import type { Category, CategoryView, EntryField, LineEntry } from '@/services/supplyChainService';
-import { clipped } from './cells';
+import { clipped, fieldStamp } from './cells';
 import type { GridColumn } from './DataGrid';
 import EntryCell from './EntryCell';
 import { categoriesFor, type EntryRow } from './entryEdit';
@@ -45,13 +45,19 @@ export function entryColumns<T extends EntryRow>({
     return menu;
   };
 
+  // Each field shows the day it was last changed underneath, so a buyer sees what is fresh and what is carried over.
   const column = (id: string, label: string, field: EntryField, width: string): GridColumn<T> => ({
     id, label, kind: 'text',
     value: r => r.entry[field],
-    render: r => fields.includes(field)
-      ? <EntryCell row={r} rowLabel={rowLabel(r)} field={field} division={division}
-          categories={menuFor(r)} locked={locked} onSaved={onSaved} />
-      : clipped(r.entry[field], width),
+    render: r => (
+      <>
+        {fields.includes(field)
+          ? <EntryCell row={r} rowLabel={rowLabel(r)} field={field} division={division}
+              categories={menuFor(r)} locked={locked} onSaved={onSaved} />
+          : clipped(r.entry[field], width)}
+        {fieldStamp(r.entry, field)}
+      </>
+    ),
   });
 
   return [
