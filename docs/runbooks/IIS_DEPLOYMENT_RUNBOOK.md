@@ -49,6 +49,7 @@ Reporting-Service's steps are in its `docs/runbooks/uat-deployment.md`, Section 
 3. [Pre-Deployment Checklist](#pre-deployment-checklist)
 4. [Environment Setup](#environment-setup)
 5. [Build Preparation](#build-preparation)
+   - 0. Set the Release Number First ([RELEASE_VERSIONING.md](RELEASE_VERSIONING.md))
    - 1. Clone/Update Repository
    - 2. Configure Appsettings
    - 3. Configure Connection String
@@ -561,6 +562,18 @@ Restart-WebAppPool -Name "SMPortalPool"
 ---
 
 ## Build Preparation
+
+### 0. Set the Release Number First
+
+The release number and commit are stamped into the build, and shown in the footer and at `/api/version`. Build with
+the release script, which asks for the number when the build needs one and refuses uncommitted work:
+
+```powershell
+.\scripts\Release.ps1 publish -Output C:\Deploy\SM-Portal-Release
+```
+
+It does steps 4 and 5 below (backend publish, frontend build). It also checks that both builds carry the number and
+this commit, and tags the commit locally. Full procedure: [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md).
 
 ### 1. Clone or Update Repository
 
@@ -1881,16 +1894,38 @@ try {
 ### 1b. Supply Chain Workbench (when Reporting-Service has the Workbench)
 
 Signed in as someone in `pur-manager` or `pur-admin`, open **Supply Chain → Workbench** and switch between
-**MSP lines**, **PPW planned buys** and **Open PO actions**:
+**PPW planned buys** and **MSP lines** (two tabs since 2026-12-04; the Open PO actions are on MSP lines):
 
 - Each list loads whole (the row count shows the full list) and every column header sorts and filters.
-- The Category dropdown offers each list's own reasons.
-- In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true`, `planned-buys`,
-  `po-actions`) shows `Content-Encoding: br` over HTTPS, or `gzip` over plain HTTP (browsers offer Brotli on HTTPS
+- The Category dropdown offers each list's own reasons. On MSP lines, a line with a PO action also offers the Open PO
+  reasons, and a **PO only** line offers only those.
+- MSP lines include **PO only** rows (open PO lines on no MSP line). Filter the MO column to "PO only" and note how
+  many there are per division: that count is the coverage figure the two-tabs change was waiting for.
+- **Download as Open PO actions** gives the supplier report's layout.
+- If a "PO-only lines are missing" warning shows, the open PO lines could not be read: try Refresh. If it never goes,
+  Reporting-Service may be older than the portal (no `includePoOnly`).
+- In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true&includePoOnly=true`,
+  `planned-buys`) shows `Content-Encoding: br` over HTTPS, or `gzip` over plain HTTP (browsers offer Brotli on HTTPS
   only). Either means the list is compressed; no `Content-Encoding` means it is not. UAT, 2026-11-26: `gzip`.
 
-If PPW or Open PO fails while MSP lines load, Reporting-Service is older than the portal; see its
+If PPW fails while MSP lines load, Reporting-Service is older than the portal; see its
 `docs/runbooks/TROUBLESHOOTING.md`, "PPW Planned Buys or Open PO Actions Fail While MSP Lines Load".
+
+### 1c. Versions, Then Tag
+
+Signed in, check three things:
+- **The footer** shows `v<number> (<commit>)`, with no "local changes".
+- **`/api/version`** shows `portal` as `<number>+<commit>`, and `reporting` as the Reporting-Service release this
+  one requires (see `CHANGELOG.md`). Neither should be `null`.
+- **The page and the portal** show the same number.
+
+When all of that and the checks above pass, run `.\scripts\Release.ps1 confirm` and paste the footer and the
+`reporting` version. It checks:
+- that the number and commit are a release;
+- that the tag agrees;
+- that Reporting-Service meets the changelog's **Requires**.
+
+Then it pushes the tag. See [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), "After deploying to UAT".
 
 ### 2. Authentication Test (Windows AD)
 

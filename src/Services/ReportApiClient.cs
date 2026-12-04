@@ -81,6 +81,38 @@ public class ReportApiClient(HttpClient httpClient, ILogger<ReportApiClient> log
         return new ReportFile(content, contentType, FileNameFrom(response, reportId, format));
     }
 
+    /// <summary>How long the version is waited for: it is shown beside feedback, never worth a report's timeout.</summary>
+    private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Reporting-Service's build ("1.0.0+d7bfb3d") from its health endpoint, or null when it cannot be read: down, slow,
+    /// failing, or a build older than the field. Never throws: a missing version must not break what shows it.
+    /// </summary>
+    public async Task<string?> GetServiceVersionAsync(CancellationToken ct = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(VersionTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/health");
+            using var response = await httpClient.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode) return null;
+
+            using var body = await System.Text.Json.JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(timeout.Token), cancellationToken: timeout.Token);
+            return body.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                   && body.RootElement.TryGetProperty("version", out var version)
+                   && version.ValueKind == System.Text.Json.JsonValueKind.String
+                ? version.GetString()
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("[ReportApiClient] Reporting-Service version not read: {Reason}", ex.Message);
+            return null;
+        }
+    }
+
     private static string FileNameFrom(HttpResponseMessage response, string reportId, string format)
     {
         var disposition = response.Content.Headers.ContentDisposition;

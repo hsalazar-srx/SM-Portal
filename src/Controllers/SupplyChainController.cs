@@ -30,6 +30,10 @@ namespace MovexPortal.Controllers;
 ///         GET   /supply-chain/po-actions  → open PO lines with the supplier action report's action (live from MOVEX)
 ///         PATCH /supply-chain/entry       → change a row's Category, Details or Planners Notes (audited); the row is
 ///                                           an MSP line, a planned buy (PPW|…) or an open PO line (PO|…)
+///         GET   /supply-chain/feedback    → feedback and bugs, newest first (status, mine)
+///         POST  /supply-chain/feedback    → raise an item (audited: kind and id, never the text or context)
+///         PATCH /supply-chain/feedback/{id} → set its status or answer it; managers only, decided by Reporting-Service
+///                                           (audited: id and status, never the answer)
 ///
 /// Reporting-Service's own explanations (400, 403, 404, 409 with who changed a field, 429 too many requests and
 /// 503 busy, both with Retry-After) pass through, because they are written for the person. Faults (a wrong key, a 500, no connection) become a
@@ -45,15 +49,17 @@ public class SupplyChainController(
     ILogger<SupplyChainController> logger) : ControllerBase
 {
     private const string EntryResource = "supplychain/entry";
+    private const string FeedbackResource = "supplychain/feedback";
 
     /// <summary>The query parameters forwarded to each read resource. Everything else is dropped.</summary>
     private static readonly IReadOnlyDictionary<string, string[]> ForwardedQuery = new Dictionary<string, string[]>
     {
         // "all": the whole list as one page, which the Workbench filters and sorts in the browser like a spreadsheet.
+        // "includePoOnly": open PO lines on no MSP line, since the Open PO actions tab was folded into MSP lines.
         ["rows"] =
         [
             "division", "buyer", "type", "category", "search", "okNg", "card", "sort", "descending", "includeGone",
-            "refresh", "page", "pageSize", "all",
+            "refresh", "page", "pageSize", "all", "includePoOnly",
         ],
         ["summary"] = ["division", "refresh"],
         ["trend"] = ["division", "weeks"],
@@ -68,6 +74,8 @@ public class SupplyChainController(
             "division", "buyer", "search", "category", "actions", "sort", "descending", "refresh", "page", "pageSize",
             "all",
         ],
+        // "mine" is resolved by Reporting-Service from the signed-in user; nobody can ask for someone else's items.
+        ["feedback"] = ["status", "mine"],
     };
 
     /// <summary>The entry fields whose names are recorded in the audit log (their values never are).</summary>
@@ -99,8 +107,60 @@ public class SupplyChainController(
     [HttpGet("po-actions")]
     public Task<IActionResult> PoActions(CancellationToken cancellationToken = default) => ReadAsync("po-actions", cancellationToken);
 
+    [HttpGet("feedback")]
+    public Task<IActionResult> Feedback(CancellationToken cancellationToken = default) => ReadAsync("feedback", cancellationToken);
+
     [HttpPatch("entry")]
-    public async Task<IActionResult> PatchEntry([FromBody] JsonElement body, CancellationToken cancellationToken = default)
+    public Task<IActionResult> PatchEntry([FromBody] JsonElement body, CancellationToken cancellationToken = default) =>
+        WriteAsync(body, new Write(EntryResource, "/supply-chain/entry", "PATCH",
+            (who, cid) => client.PatchEntryAsync(body.GetRawText(), who, cid, cancellationToken),
+            (data, _) =>
+            {
+                if (Text(body, "division") is { } division) data["division"] = division;
+                if (Text(body, "lineKey") is { } lineKey) data["lineKey"] = lineKey;
+                var fields = EntryFields.Where(f => TouchedField(body, f)).ToList();
+                if (fields.Count > 0) data["fields"] = string.Join(",", fields);
+            }), cancellationToken);
+
+    /// <summary>Raises an item of feedback. Any Workbench role, test accounts included.</summary>
+    [HttpPost("feedback")]
+    public Task<IActionResult> CreateFeedback([FromBody] JsonElement body, CancellationToken cancellationToken = default) =>
+        WriteAsync(body, new Write(FeedbackResource, "/supply-chain/feedback", "POST",
+            (who, cid) => client.PostFeedbackAsync(body.GetRawText(), who, cid, cancellationToken),
+            (data, saved) =>
+            {
+                data["action"] = "submit";
+                if (Text(body, "kind") is { } kind) data["kind"] = kind;
+                if (SavedFeedbackId(saved) is { } id) data["id"] = id;
+            }), cancellationToken);
+
+    /// <summary>Changes an item's status or answer. Reporting-Service allows managers only.</summary>
+    [HttpPatch("feedback/{id:long}")]
+    public Task<IActionResult> UpdateFeedback(long id, [FromBody] JsonElement body, CancellationToken cancellationToken = default) =>
+        WriteAsync(body, new Write(FeedbackResource, $"/supply-chain/feedback/{id}", "PATCH",
+            (who, cid) => client.PatchFeedbackAsync(id, body.GetRawText(), who, cid, cancellationToken),
+            (data, _) =>
+            {
+                data["action"] = "status";
+                data["id"] = id;
+                if (Text(body, "status") is { } status) data["status"] = status;
+            }), cancellationToken);
+
+    // ── Writing ───────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A write the browser may make: where it goes, how it is sent, and what of it is audited.
+    /// <see cref="Details"/> adds the audit fields; its second argument is Reporting-Service's body when the write
+    /// was saved, otherwise null. It must never copy text the person typed.
+    /// </summary>
+    private sealed record Write(
+        string Resource,
+        string Path,
+        string Method,
+        Func<SupplyChainIdentity, string, Task<SupplyChainResponse>> Send,
+        Action<Dictionary<string, object>, string?> Details);
+
+    private async Task<IActionResult> WriteAsync(JsonElement body, Write write, CancellationToken cancellationToken)
     {
         var correlationId = HttpContext.TraceIdentifier;
         var user = User.Identity?.Name ?? "unknown";
@@ -108,21 +168,23 @@ public class SupplyChainController(
 
         if (role is null)
         {
-            logger.LogWarning("[SupplyChainController] Denied User={User} PATCH entry correlationId={CorrelationId}", user, correlationId);
-            await AuditEditAsync("denied", user, null, body, 403, correlationId, cancellationToken);
+            logger.LogWarning("[SupplyChainController] Denied User={User} {Method} {Path} correlationId={CorrelationId}",
+                user, write.Method, write.Path, correlationId);
+            await AuditWriteAsync("denied", user, null, body, write, 403, null, correlationId, cancellationToken);
             return Forbidden(correlationId);
         }
 
         if (body.ValueKind != JsonValueKind.Object)
             return BadRequest(new { error = "The request body must be a JSON object.", correlationId });
 
-        var who = new SupplyChainIdentity(user, role);
         int statusCode;
         IActionResult result;
+        string? saved = null;
         try
         {
-            var upstream = await client.PatchEntryAsync(body.GetRawText(), who, correlationId, cancellationToken);
+            var upstream = await write.Send(new SupplyChainIdentity(user, role), correlationId);
             statusCode = ResultStatus(upstream);
+            if (statusCode < 400) saved = upstream.Body;
             result = Map(upstream, correlationId);
         }
         catch (Exception ex) when (IsFault(ex, cancellationToken))
@@ -130,8 +192,30 @@ public class SupplyChainController(
             (statusCode, result) = Fault(ex, correlationId);
         }
 
-        await AuditEditAsync(statusCode < 400 ? "execute" : "error", user, role, body, statusCode, correlationId, cancellationToken);
+        await AuditWriteAsync(statusCode < 400 ? "execute" : "error", user, role, body, write, statusCode, saved, correlationId,
+            cancellationToken);
         return result;
+    }
+
+    /// <summary>The id of the item Reporting-Service saved ({ "item": { "id": n } }), or null.</summary>
+    private static long? SavedFeedbackId(string? saved)
+    {
+        if (string.IsNullOrEmpty(saved)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(saved);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                   && document.RootElement.TryGetProperty("item", out var item)
+                   && item.ValueKind == JsonValueKind.Object
+                   && item.TryGetProperty("id", out var id)
+                   && id.TryGetInt64(out var value)
+                ? value
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // ── Reading ───────────────────────────────────────────────────────────────────
@@ -237,38 +321,34 @@ public class SupplyChainController(
     // ── Audit ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Records an edit attempt: who, which line, which fields were touched, the role and the outcome. The text typed
-    /// is never logged (Reporting-Service's change history holds the values). A failing audit store is logged but
-    /// does not change the answer: the edit has already happened and the person must not be told it failed.
+    /// Records a write attempt: who, what it touched (the write's <see cref="Write.Details"/>), the role and the
+    /// outcome. The text typed is never logged: Reporting-Service holds the values (an entry's change history, the
+    /// feedback item itself). A failing audit store is logged but does not change the answer: the write has already
+    /// happened and the person must not be told it failed.
     /// </summary>
-    private async Task AuditEditAsync(
-        string eventType, string user, string? role, JsonElement body, int statusCode, string correlationId, CancellationToken ct)
+    private async Task AuditWriteAsync(
+        string eventType, string user, string? role, JsonElement body, Write write, int statusCode, string? saved,
+        string correlationId, CancellationToken ct)
     {
         try
         {
             var data = new Dictionary<string, object>
             {
-                ["path"] = "/supply-chain/entry",
-                ["method"] = "PATCH",
+                ["path"] = write.Path,
+                ["method"] = write.Method,
                 ["statusCode"] = statusCode,
                 ["correlationId"] = correlationId,
                 ["role"] = role ?? "none",
             };
 
-            if (body.ValueKind == JsonValueKind.Object)
-            {
-                if (Text(body, "division") is { } division) data["division"] = division;
-                if (Text(body, "lineKey") is { } lineKey) data["lineKey"] = lineKey;
-                var fields = EntryFields.Where(f => TouchedField(body, f)).ToList();
-                if (fields.Count > 0) data["fields"] = string.Join(",", fields);
-            }
+            if (body.ValueKind == JsonValueKind.Object) write.Details(data, saved);
 
             await audit.LogAsync(
-                new AuditEvent(eventType, user, EntryResource, RiskLevel.Medium, DateTimeOffset.UtcNow, data), ct);
+                new AuditEvent(eventType, user, write.Resource, RiskLevel.Medium, DateTimeOffset.UtcNow, data), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "[SupplyChainController] Audit of an edit failed correlationId={CorrelationId}", correlationId);
+            logger.LogError(ex, "[SupplyChainController] Audit of a write failed correlationId={CorrelationId}", correlationId);
         }
     }
 

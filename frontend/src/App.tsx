@@ -10,6 +10,7 @@ import InvoicesPage from './components/InvoicesPage';
 import ExchangeRatePage from './components/ExchangeRatePage';
 import ReportsPage from './components/ReportsPage';
 import SupplyChainPage from './components/SupplyChainPage';
+import NewVersionBanner from './components/NewVersionBanner';
 
 export default function App() {
   const { user, isLoading } = useAuth();
@@ -38,14 +39,17 @@ export default function App() {
 
   // Protected routes (auth required)
   return (
-    <Routes>
-      <Route path="/" element={<WelcomePage />} />
-      {allModules && <Route path="/components" element={<ComponentShowcase />} />}
-      {allModules && <Route path="/invoices" element={<InvoicesPage />} />}
-      {allModules && <Route path="/exchange-rates" element={<ExchangeRatePage />} />}
-      {reports && <Route path="/reports" element={<ReportsPage />} />}
-      <Route path="/supply-chain" element={<SupplyChainPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/" element={<WelcomePage />} />
+        {allModules && <Route path="/components" element={<ComponentShowcase />} />}
+        {allModules && <Route path="/invoices" element={<InvoicesPage />} />}
+        {allModules && <Route path="/exchange-rates" element={<ExchangeRatePage />} />}
+        {reports && <Route path="/reports" element={<ReportsPage />} />}
+        <Route path="/supply-chain" element={<SupplyChainPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <NewVersionBanner />
+    </>
   );
 }

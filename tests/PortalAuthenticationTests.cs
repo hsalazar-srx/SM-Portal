@@ -397,8 +397,9 @@ public class PortalAuthenticationTests
                 .Select(a => $"{t.Name}:{a.Policy}"))
             .OrderBy(s => s, StringComparer.Ordinal);
 
+        // VersionController: test accounts send feedback, which carries the builds answering; it returns nothing else.
         Assert.Equal(
-            ["AuthController:SignedIn", "ReportsController:Reports", "SupplyChainController:SignedIn"],
+            ["AuthController:SignedIn", "ReportsController:Reports", "SupplyChainController:SignedIn", "VersionController:SignedIn"],
             loosened);
     }
 

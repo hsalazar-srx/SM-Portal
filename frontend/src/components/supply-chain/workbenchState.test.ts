@@ -12,8 +12,8 @@ import {
 } from './workbenchState';
 
 describe('the row types', () => {
-  it('are offered in the order the screen shows them', () => {
-    expect(ROW_TYPES.map(t => t.id)).toEqual(['ppw', 'msp', 'po']);
+  it('are two tabs since the Open PO actions were folded into MSP lines, in the order the screen shows them', () => {
+    expect(ROW_TYPES.map(t => t.id)).toEqual(['ppw', 'msp']);
   });
 
   it('start buyers on PPW planned buys, where their day begins, and everyone else on MSP lines', () => {
@@ -30,8 +30,8 @@ describe('the row types', () => {
 });
 
 describe('MSP lines: what the server is asked for', () => {
-  it('starts with Melbourne\'s open lines, no card', () => {
-    expect(initialMspSource()).toEqual({ division: 'D', card: null, includeGone: false });
+  it('starts with Melbourne\'s open lines and the open PO lines on no MSP line, no card', () => {
+    expect(initialMspSource()).toEqual({ division: 'D', card: null, includeGone: false, includePoOnly: true });
   });
 
   it('opens on the card a Dashboard click asked for', () => {
@@ -45,10 +45,15 @@ describe('MSP lines: what the server is asked for', () => {
     expect(toggleCard(on, 'noPo').card).toBeNull();
   });
 
-  it('always asks for the whole list, plus the card and gone lines only when set', () => {
-    expect(toRowsParams(initialMspSource())).toEqual({ division: 'D', all: 'true' });
-    expect(toRowsParams({ division: 'L', card: 'gone', includeGone: true }, true))
+  it('always asks for the whole list, plus the card, gone lines and PO-only lines only when set', () => {
+    expect(toRowsParams({ ...initialMspSource(), includePoOnly: false })).toEqual({ division: 'D', all: 'true' });
+    expect(toRowsParams(initialMspSource())).toEqual({ division: 'D', all: 'true', includePoOnly: 'true' });
+    expect(toRowsParams({ division: 'L', card: 'gone', includeGone: true, includePoOnly: false }, true))
       .toEqual({ division: 'L', all: 'true', card: 'gone', includeGone: 'true', refresh: 'true' });
+  });
+
+  it('does not ask for PO-only lines with a card: cards are about MSP lines', () => {
+    expect(toRowsParams(toggleCard(initialMspSource(), 'noPo'))).toEqual({ division: 'D', all: 'true', card: 'noPo' });
   });
 });
 
@@ -78,7 +83,7 @@ describe('isStale', () => {
   });
 });
 
-describe('toListParams (PPW planned buys, open PO actions)', () => {
+describe('toListParams (PPW planned buys)', () => {
   it('asks for the division\'s whole list, and a fresh MOVEX read only when told to', () => {
     expect(toListParams('D')).toEqual({ division: 'D', all: 'true' });
     expect(toListParams('L', true)).toEqual({ division: 'L', all: 'true', refresh: 'true' });

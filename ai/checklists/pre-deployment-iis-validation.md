@@ -257,7 +257,9 @@ Reference: `ai/memory/06-deployment-lessons-learned.md` Issue #7 | Vault: `runbo
 - [ ] **Downstream services are ready** (the portal only proxies to them)
   - [ ] Reporting-Service deployed first and its smoke tests passed (its `ai/checklists/pre-deployment.md` 1.5)
   - [ ] Supply Chain Workbench release (2026-11-25 or later): Reporting-Service answers `planned-buys` and
-        `po-actions` with `liveAvailable: true` (its `docs/runbooks/uat-deployment.md` 7d.4)
+        `po-actions` with `liveAvailable: true` (its `docs/runbooks/uat-deployment.md` 7d.4). From the two-tabs
+        release (2026-12-04) the portal reads the open PO lines through `rows?includePoOnly=true`; `po-actions`
+        stays as the check that MOVEX's open PO lines can be read.
 
 - [ ] **Communication is ready**
   - [ ] Notification scheduled to stakeholders
@@ -291,8 +293,8 @@ Reference: `ai/memory/06-deployment-lessons-learned.md` Issue #7 | Vault: `runbo
   # Should return: 200 OK with JSON list
   ```
 
-- [ ] **Supply Chain Workbench loads all three lists**
-  - [ ] Supply Chain → Workbench: MSP lines, PPW planned buys and Open PO actions each load (runbook 1b)
+- [ ] **Supply Chain Workbench loads both lists**
+  - [ ] Supply Chain → Workbench: PPW planned buys and MSP lines each load, MSP lines with their PO only rows (runbook 1b)
   - [ ] DevTools → Network: the list requests carry `Content-Encoding: br` (HTTPS) or `gzip` (HTTP)
 
 ### Log Validation

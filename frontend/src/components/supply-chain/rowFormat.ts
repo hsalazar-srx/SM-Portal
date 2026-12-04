@@ -1,6 +1,6 @@
 // src/components/supply-chain/rowFormat.ts
 // Uses skill: architecture/ui-ux-best-practices
-import type { LineEntry, LiveFields, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
+import type { LineEntry, LiveFields, MspFile, PoActionCode, WorkbenchRow } from '@/services/supplyChainService';
 
 type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
@@ -13,11 +13,21 @@ const PO_ACTION: Record<PoActionCode, BadgeVariant> = {
   DEFER: 'info',
   NO_ACTION: 'neutral',
   NOTE_NO_ACTION: 'neutral',
+  NOT_SENT: 'info',
 };
 
 /** Colour for the supplier action report's action. */
 export function poActionVariant(action: PoActionCode): BadgeVariant {
   return PO_ACTION[action] ?? 'neutral';
+}
+
+// The supplier report's actions in its order, then POs not yet sent, which the report does not list.
+const ACTION_ORDER: readonly PoActionCode[] =
+  ['CANCEL', 'CONFIRM', 'DEFER', 'BRING_FORWARD', 'NO_ACTION', 'NOTE_NO_ACTION', 'NOT_SENT'];
+
+/** Where an action sorts, so sorting by it groups the lines as the supplier report does. No action sorts as empty. */
+export function poActionOrder(action: PoActionCode | null | undefined): number | null {
+  return action ? ACTION_ORDER.indexOf(action) : null;
 }
 
 /** Shown for an empty value. */
@@ -91,6 +101,71 @@ export function shortUser(user: string | null): string {
 /** A UTC stamp written without a zone ("2026-11-12T00:30:00") as "2026-11-12 00:30 UTC". */
 export function utcText(stamp: string): string {
   return `${stamp.replace('T', ' ').slice(0, 16)} UTC`;
+}
+
+/** The mark on a column heading or card whose value comes from the morning MSP file. The caption explains it. */
+export const DAILY_MARK = '◷';
+export const DAILY_TITLE = 'Daily: from the morning MSP file, so it does not change during the day.';
+
+const LIVE_NOTE = 'PO status, ETA, OK/NG, PO action and POs raised or cancelled since the file are read live from MOVEX '
+  + 'and kept for up to a minute.';
+const NEW_POS_UNCHECKED = ' POs raised since the file could not be checked, so No PO is as the file says.';
+
+/** A server time written without a zone ("2026-12-03T10:30:00"), as it is written: "2026-12-03 10:30". */
+const localStamp = (value: string) => value.replace('T', ' ').slice(0, 16);
+
+/**
+ * Which MSP file the daily columns come from. Its time is the server's local time and is shown as written, never
+ * converted: the file is produced in the early morning, and that is the time buyers know it by.
+ */
+export function mspFileText(file: MspFile | null | undefined): string {
+  if (!file) return 'no MSP file loaded yet';
+  return `MSP file of ${localStamp(file.writtenAt)}`;
+}
+
+/**
+ * The line under the MSP lines saying how fresh each part is: the file behind the marked columns, when MOVEX was
+ * last read (`updatedTime`, already formatted), and which fields are live. Nothing is said about the file until the
+ * list has arrived.
+ */
+export function freshnessCaption(
+  list: { mspFile?: MspFile | null; newPosChecked?: boolean } | null, updatedTime: string | null,
+): string {
+  const daily = list ? `${DAILY_MARK} Daily columns: ${mspFileText(list.mspFile)}. ` : '';
+  const updated = updatedTime ? `Updated ${updatedTime}. ` : '';
+  // Only an explicit false: a Reporting-Service older than the field says nothing about it.
+  const unchecked = list?.newPosChecked === false ? NEW_POS_UNCHECKED : '';
+  return `${daily}${updated}${LIVE_NOTE}${unchecked}`;
+}
+
+export interface LineCorrection {
+  label: string;
+  title: string;
+  variant: BadgeVariant;
+}
+
+/**
+ * What MOVEX says now that the morning file does not (2026-12-03): the line's PO was cancelled, or a PO was raised
+ * for its item since the file. Shown under Last MSP Status, which stays the file's word for the line.
+ */
+export function lineCorrections(row: Pick<WorkbenchRow, 'poCancelled' | 'poRaisedSinceFile'>): LineCorrection[] {
+  const shown: LineCorrection[] = [];
+  if (row.poCancelled) {
+    shown.push({
+      label: 'PO cancelled in MOVEX', variant: 'error',
+      title: 'MOVEX shows this PO line as cancelled (status 99). The line is NG and counts in No PO until a new PO is raised.',
+    });
+  }
+  const raised = row.poRaisedSinceFile;
+  if (raised) {
+    const status = raised.status === '15' ? 'not yet sent to the supplier' : `status ${raised.status ?? 'unknown'}`;
+    shown.push({
+      label: `PO raised since the MSP file: ${raised.poLine}`, variant: 'info',
+      title: `Entered in MOVEX ${localStamp(raised.entered)}, ${status}. MSP matches POs to MOs by item, so tomorrow's `
+        + 'file says which MO it covers. Until then the line is not counted in No PO.',
+    });
+  }
+  return shown;
 }
 
 /** Who last changed the line and on which day, or "never". The stamp is UTC, written without a zone. */

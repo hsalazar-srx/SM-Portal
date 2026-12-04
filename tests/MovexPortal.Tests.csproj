@@ -12,4 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\src\MovexPortal.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- VersionTests checks the frontend's release number matches Directory.Build.props (RELEASE_VERSIONING.md). -->
+    <None Include="..\frontend\package.json" Link="frontend\package.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

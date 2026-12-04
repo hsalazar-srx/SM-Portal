@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DAILY_MARK,
   buyStatusVariant,
   dateText,
+  freshnessCaption,
   etaText,
+  lineCorrections,
   formatNumber,
   lineCount,
+  mspFileText,
   okNgDisplay,
+  poActionOrder,
   poActionVariant,
   poStatusText,
   updatedText,
@@ -20,6 +25,52 @@ describe('poActionVariant', () => {
     expect(poActionVariant('DEFER')).toBe('info');
     expect(poActionVariant('NO_ACTION')).toBe('neutral');
     expect(poActionVariant('NOTE_NO_ACTION')).toBe('neutral');
+  });
+
+  it('shows a PO not yet sent as information: there is nothing for the supplier to act on yet', () => {
+    expect(poActionVariant('NOT_SENT')).toBe('info');
+  });
+});
+
+describe('poActionOrder', () => {
+  it('sorts the actions in the supplier report\'s order, then POs not yet sent, and no action as empty', () => {
+    const codes = ['NOT_SENT', 'DEFER', 'CANCEL', 'NO_ACTION', 'CONFIRM'] as const;
+
+    expect([...codes].sort((a, b) => poActionOrder(a)! - poActionOrder(b)!))
+      .toEqual(['CANCEL', 'CONFIRM', 'DEFER', 'NO_ACTION', 'NOT_SENT']);
+    expect(poActionOrder(null)).toBeNull();
+    expect(poActionOrder(undefined)).toBeNull();
+  });
+});
+
+describe('lineCorrections', () => {
+  const raised = { poLine: '5311696.1.0', status: '15', entered: '2026-12-03T10:30:00' };
+
+  it('has nothing to say about a line MOVEX agrees with', () => {
+    expect(lineCorrections({ poCancelled: false, poRaisedSinceFile: null })).toEqual([]);
+    expect(lineCorrections({})).toEqual([]);   // a Reporting-Service older than the fields
+  });
+
+  it('says when the PO was cancelled in MOVEX, in red, and why the line is back in No PO', () => {
+    const [cancelled] = lineCorrections({ poCancelled: true });
+
+    expect(cancelled.label).toBe('PO cancelled in MOVEX');
+    expect(cancelled.variant).toBe('error');
+    expect(cancelled.title).toMatch(/No PO/);
+  });
+
+  it('names the PO raised since the file and when, without claiming it covers this MO', () => {
+    const [shown] = lineCorrections({ poRaisedSinceFile: raised });
+
+    expect(shown.label).toBe('PO raised since the MSP file: 5311696.1.0');
+    expect(shown.title).toContain('2026-12-03 10:30');
+    expect(shown.title).toMatch(/not yet sent/i);
+    expect(shown.title).toMatch(/by item/);
+  });
+
+  it('shows both when a cancelled PO has been replaced', () => {
+    expect(lineCorrections({ poCancelled: true, poRaisedSinceFile: raised }).map(c => c.label))
+      .toEqual(['PO cancelled in MOVEX', 'PO raised since the MSP file: 5311696.1.0']);
   });
 });
 import type { LiveFields } from '@/services/supplyChainService';
@@ -124,6 +175,45 @@ describe('utcText', () => {
   it('shows a UTC stamp to the minute, saying it is UTC', () => {
     expect(utcText('2026-11-12T00:30:45')).toBe('2026-11-12 00:30 UTC');
     expect(utcText('2026-11-12T00:30:00.1234567')).toBe('2026-11-12 00:30 UTC');
+  });
+});
+
+describe('mspFileText', () => {
+  it('names the time the MSP file was written, as written: server time, no zone conversion', () => {
+    expect(mspFileText({ fileName: 'MSP-20261109.xlsx', writtenAt: '2026-11-09T05:50:00' }))
+      .toBe('MSP file of 2026-11-09 05:50');
+  });
+
+  it('says so when no MSP file has been applied for the division yet', () => {
+    expect(mspFileText(null)).toBe('no MSP file loaded yet');
+    expect(mspFileText(undefined)).toBe('no MSP file loaded yet');
+  });
+});
+
+describe('freshnessCaption', () => {
+  const file = { fileName: 'MSP-20261109.xlsx', writtenAt: '2026-11-09T05:50:00' };
+
+  it('names the MSP file behind the marked columns, then when MOVEX was read and what is live', () => {
+    expect(freshnessCaption({ mspFile: file }, '10:42')).toBe(
+      `${DAILY_MARK} Daily columns: MSP file of 2026-11-09 05:50. Updated 10:42. `
+      + 'PO status, ETA, OK/NG, PO action and POs raised or cancelled since the file are read live from MOVEX '
+      + 'and kept for up to a minute.');
+  });
+
+  it('says when POs raised since the file could not be looked for, so No PO is the file\'s view', () => {
+    expect(freshnessCaption({ mspFile: file, newPosChecked: false }, '10:42'))
+      .toMatch(/POs raised since the file could not be checked, so No PO is as the file says\.$/);
+    expect(freshnessCaption({ mspFile: file, newPosChecked: true }, '10:42')).not.toMatch(/could not be checked/);
+    expect(freshnessCaption({ mspFile: file }, '10:42')).not.toMatch(/could not be checked/);   // older service
+  });
+
+  it('says no file is loaded for a division never synced, rather than leaving the marked columns unexplained', () => {
+    expect(freshnessCaption({ mspFile: null }, '10:42')).toMatch(/^◷ Daily columns: no MSP file loaded yet\. Updated 10:42\./);
+  });
+
+  it('claims nothing about the file while the list is still loading', () => {
+    expect(freshnessCaption(null, null)).toBe('PO status, ETA, OK/NG, PO action and POs raised or cancelled since '
+      + 'the file are read live from MOVEX and kept for up to a minute.');
   });
 });
 
