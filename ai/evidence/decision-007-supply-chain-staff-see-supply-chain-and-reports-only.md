@@ -49,7 +49,8 @@ Roles come from `config/rbac-config.json`, matched by group SID as for Reports (
 - **Policies (`src/Services/PortalPolicies.cs`):**
   - A plain `[Authorize]` uses the default policy, which refuses Supply-Chain-only people and test accounts. This covers
     Invoices, Exchange Rates and the M3 endpoints.
-  - `SupplyChainController` and the Windows sign-in check `/auth/test` use `SignedIn`.
+  - `SupplyChainController`, the Windows sign-in check `/auth/test` and `VersionController` (decision 008) use
+    `SignedIn`.
   - `ReportsController` uses `Reports`, which refuses only test accounts.
   - A new module is closed to Supply-Chain-only people unless it names one of these policies.
     `PortalAuthenticationTests` lists every controller that does.

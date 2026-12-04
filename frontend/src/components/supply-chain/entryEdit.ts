@@ -2,12 +2,14 @@
 // Uses skill: architecture/ui-ux-best-practices
 import {
   EntryConflictError,
+  fieldStampKey,
   type Category,
   type CategoryView,
   type EntryField,
   type EntryRequest,
   type LineEntry,
   type SupplyChainRole,
+  type WorkbenchRow,
 } from '@/services/supplyChainService';
 import { formatNumber, shortUser, utcText } from './rowFormat';
 
@@ -24,11 +26,33 @@ export interface EntryRow {
 export const MAX_TEXT_LENGTH = 1000;
 
 /**
- * The menu entries a list offers. Reporting-Service refuses a category not meant for the row's list, so the menu shows
- * only those. An entry without views (an older server) is offered everywhere.
+ * The menu entries a list (or a row taking several lists' codes) offers. Reporting-Service refuses a category not meant
+ * for the row, so the menu shows only those. An entry without views (an older server) is offered everywhere.
  */
-export function categoriesFor(categories: readonly Category[], view: CategoryView): Category[] {
-  return categories.filter(c => !c.views || c.views.includes(view));
+export function categoriesFor(categories: readonly Category[], view: CategoryView | readonly CategoryView[]): Category[] {
+  const views: readonly CategoryView[] = typeof view === 'string' ? [view] : view;
+  return categories.filter(c => !c.views || c.views.some(v => views.includes(v)));
+}
+
+const MSP_VIEWS: readonly CategoryView[] = ['msp'];
+const MSP_AND_PO_VIEWS: readonly CategoryView[] = ['msp', 'po'];
+const PO_VIEWS: readonly CategoryView[] = ['po'];
+
+/**
+ * Whose Category codes a row of the MSP lines tab offers. A PO-only row takes the Open PO codes, as on the Open PO
+ * actions tab it replaced. An MSP line takes the MSP codes, plus the Open PO codes when its PO line has an action, since
+ * those actions moved onto MSP lines (2026-12-04). That second rule is the default until purchasing answers Q9; the
+ * server accepts Open PO codes on any MSP line (CategoryView.AcceptedFor), so only this needs to change.
+ */
+export function categoryViewsOf(row: WorkbenchRow): readonly CategoryView[] {
+  if (row.kind === 'PoOnly') return PO_VIEWS;
+  return row.poAction ? MSP_AND_PO_VIEWS : MSP_VIEWS;
+}
+
+/** The views every one of the rows takes, so a bulk edit never offers a code that one of them would refuse. */
+export function sharedCategoryViews(rows: readonly WorkbenchRow[]): CategoryView[] {
+  const [first, ...rest] = rows.map(categoryViewsOf);
+  return (first ?? []).filter(v => rest.every(views => views.includes(v)));
 }
 
 /**
@@ -137,17 +161,19 @@ const isNewer = (candidate: string | null, current: string | null) =>
   candidate !== null && (current === null || candidate >= current);
 
 /**
- * The rows with one saved field put on its line. Only that field (and the "updated by / when" stamp, if it is
- * newer) is taken: two cells of one line can save at the same time, and the answer to the first must not undo the
- * second. The same list comes back if the line is not on this page.
+ * The rows with one saved field put on its line. Only that field, its own stamp and the line's "updated by / when"
+ * stamp are taken, each stamp only if it is newer: two cells of one line can save at the same time, and the answer to
+ * the first must not undo the second. The same list comes back if the line is not on this page.
  */
 export function withEntry<T extends EntryRow>(rows: T[], lineKey: string, field: EntryField, saved: LineEntry): T[] {
   if (!rows.some(r => r.lineKey === lineKey)) return rows;
+  const key = fieldStampKey(field);
   return rows.map(r => {
     if (r.lineKey !== lineKey) return r;
     const stamp = isNewer(saved.updatedUtc, r.entry.updatedUtc)
       ? { updatedBy: saved.updatedBy, updatedUtc: saved.updatedUtc }
       : {};
-    return { ...r, entry: { ...r.entry, [field]: saved[field], ...stamp } };
+    const fieldStamp = isNewer(saved[key]?.utc ?? null, r.entry[key]?.utc ?? null) ? { [key]: saved[key] } : {};
+    return { ...r, entry: { ...r.entry, [field]: saved[field], ...stamp, ...fieldStamp } };
   });
 }

@@ -2,7 +2,9 @@
 // Uses skill: architecture/ui-ux-best-practices
 import { StatsCard } from '@/components/ui/stats';
 import type { CardKey, Summary } from '@/services/supplyChainService';
+import { cn } from '@/lib/utils';
 import { CARDS, cardValue, openLinesValue } from './cards';
+import { DAILY_MARK, DAILY_TITLE } from './rowFormat';
 
 const BUTTON =
   'block w-full text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
@@ -39,10 +41,16 @@ export default function WorkbenchCards(props: {
       </button>
 
       {CARDS.map(card => (
-        <button key={card.key} type="button" className={BUTTON} aria-pressed={pressed(active === card.key)}
-          onClick={() => onToggle(card.key)} title={card.hint}>
+        <button key={card.key} type="button" className={cn(BUTTON, 'relative')} aria-pressed={pressed(active === card.key)}
+          onClick={() => onToggle(card.key)} title={card.daily ? `${card.hint}. ${DAILY_TITLE}` : card.hint}>
           <StatsCard label={card.label} value={cardValue(summary, card.key)} color={card.color}
             className={filtering && active === card.key ? SELECTED : CARD} />
+          {card.daily && (
+            <>
+              <span aria-hidden="true" className="absolute right-sm top-sm text-xs text-text-weak">{DAILY_MARK}</span>
+              <span className="sr-only">(daily, from the MSP file)</span>
+            </>
+          )}
         </button>
       ))}
     </div>

@@ -5,14 +5,13 @@ import { cn } from '@/lib/utils';
 import supplyChainService, { type Category, type SupplyChainRole } from '@/services/supplyChainService';
 import MspLinesView from './MspLinesView';
 import PlannedBuysView from './PlannedBuysView';
-import PoActionsView from './PoActionsView';
 import { DEFAULT_DIVISION, ROW_TYPES, defaultRowType, type RowType, type WorkbenchPreset } from './workbenchState';
 
 /**
- * The Workbench: one place for the three kinds of row a buyer works from, chosen at the top. PPW planned buys
- * (Stargile's PPW), MSP lines (the daily MSP file) and Open PO actions (the weekly supplier action report). Buyers open
- * on planned buys, where their day starts; planners and managers on MSP lines; a click on the Dashboard opens MSP
- * lines. Notes written on any row are kept in the Workbench, not in copies of exports.
+ * The Workbench: one place for the two kinds of row a buyer works from, chosen at the top. PPW planned buys
+ * (Stargile's PPW) and MSP lines (the daily MSP file, with the weekly supplier action report's actions and the open PO
+ * lines on no MSP line). Buyers open on planned buys, where their day starts; planners and managers on MSP lines; a
+ * click on the Dashboard opens MSP lines. Notes written on any row are kept in the Workbench, not in copies of exports.
  *
  * Each list loads when first shown and then stays, with its filters, while another is looked at, as the sheets of
  * one Excel workbook do. `initial` is what a click on the Dashboard asked it to open on (a card, a buyer); it is read
@@ -61,11 +60,6 @@ export default function WorkbenchTab({ role, initial }: { role: SupplyChainRole;
       {opened.has('msp') && (
         <div hidden={rowType !== 'msp'}>
           <MspLinesView role={role} initial={initial} categories={categories} active={rowType === 'msp'} />
-        </div>
-      )}
-      {opened.has('po') && (
-        <div hidden={rowType !== 'po'}>
-          <PoActionsView role={role} division={DEFAULT_DIVISION} categories={categories} active={rowType === 'po'} />
         </div>
       )}
     </div>

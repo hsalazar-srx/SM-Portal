@@ -2,7 +2,7 @@
 // Uses skill: architecture/ui-ux-best-practices
 import type { SupplyChainRole } from '@/services/supplyChainService';
 
-export type SupplyChainTabId = 'workbench' | 'dashboard' | 'reports' | 'categories';
+export type SupplyChainTabId = 'workbench' | 'dashboard' | 'reports' | 'categories' | 'feedback';
 
 export interface SupplyChainTab {
   id: SupplyChainTabId;
@@ -14,15 +14,21 @@ const TABS: readonly SupplyChainTab[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'reports', label: 'Reports' },
   { id: 'categories', label: 'Categories' },
+  { id: 'feedback', label: 'Feedback' },
 ];
 
 /**
- * The tabs of the module, in order. Workbench, Dashboard and Categories are for every role (the server scopes
- * what each one shows). Reports appears only for a person who can run Supply Chain reports, which is decided by
+ * The tabs of the module, in order. Workbench, Dashboard, Categories and Feedback are for every role (the server
+ * scopes what each one shows). Reports appears only for a person who can run Supply Chain reports, which is decided by
  * their report roles, not by their Workbench role.
  */
 export function visibleTabs(canRunReports: boolean): SupplyChainTab[] {
   return TABS.filter(t => t.id !== 'reports' || canRunReports);
+}
+
+/** A tab's label, or the id itself for one this screen does not know. */
+export function tabLabel(id: string): string {
+  return TABS.find(t => t.id === id)?.label ?? id;
 }
 
 /**

@@ -27,7 +27,10 @@ public class SupplyChainApiClient(HttpClient httpClient, ILogger<SupplyChainApiC
 
     /// <summary>The read resources a browser may reach. The sync endpoint is deliberately not among them.</summary>
     public static readonly IReadOnlySet<string> ReadResources =
-        new HashSet<string>(StringComparer.Ordinal) { "rows", "summary", "trend", "categories", "planned-buys", "po-actions" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "rows", "summary", "trend", "categories", "planned-buys", "po-actions", "feedback",
+        };
 
     /// <summary>
     /// The circuit breaker the client is registered with (Program.cs). No retry: see the registration.
@@ -64,10 +67,24 @@ public class SupplyChainApiClient(HttpClient httpClient, ILogger<SupplyChainApiC
     }
 
     /// <summary>Sends an edit. <paramref name="jsonBody"/> goes through exactly as the browser sent it.</summary>
-    public async Task<SupplyChainResponse> PatchEntryAsync(
-        string jsonBody, SupplyChainIdentity who, string? correlationId = null, CancellationToken ct = default)
+    public Task<SupplyChainResponse> PatchEntryAsync(
+        string jsonBody, SupplyChainIdentity who, string? correlationId = null, CancellationToken ct = default) =>
+        SendJsonAsync(HttpMethod.Patch, $"{Base}/entry", jsonBody, who, correlationId, ct);
+
+    /// <summary>Raises an item of feedback. <paramref name="jsonBody"/> goes through exactly as the browser sent it.</summary>
+    public Task<SupplyChainResponse> PostFeedbackAsync(
+        string jsonBody, SupplyChainIdentity who, string? correlationId = null, CancellationToken ct = default) =>
+        SendJsonAsync(HttpMethod.Post, $"{Base}/feedback", jsonBody, who, correlationId, ct);
+
+    /// <summary>Changes an item's status or answer. Reporting-Service refuses anyone but a manager.</summary>
+    public Task<SupplyChainResponse> PatchFeedbackAsync(
+        long id, string jsonBody, SupplyChainIdentity who, string? correlationId = null, CancellationToken ct = default) =>
+        SendJsonAsync(HttpMethod.Patch, $"{Base}/feedback/{id}", jsonBody, who, correlationId, ct);
+
+    private async Task<SupplyChainResponse> SendJsonAsync(
+        HttpMethod method, string url, string jsonBody, SupplyChainIdentity who, string? correlationId, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Base}/entry")
+        using var request = new HttpRequestMessage(method, url)
         {
             Content = new StringContent(jsonBody, Encoding.UTF8, "application/json"),
         };

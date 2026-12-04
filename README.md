@@ -27,7 +27,7 @@ Every system Scanfil APAC operates is a candidate integration. The portal provid
 | **M3 MOVEX** | Infor M3 ERP | `/endpoints` — generic executor | Framework live, socket adapter in progress |
 | **MyInvois-Service** | LHDN e-Invoicing | `/invoices` — AP/AR extract, Excel export | Live |
 | **Reporting-Service** | RBA / BI | `/exchange-rates` — daily SPOT rates | Live |
-| **Reporting-Service** | Supply Chain Workbench | `/supply-chain` — MSP lines, PPW planned buys, Open PO actions; buyer entries; Dashboard | UAT |
+| **Reporting-Service** | Supply Chain Workbench | `/supply-chain` — PPW planned buys, MSP lines (with Open PO actions and PO-only lines); buyer entries; Dashboard | UAT |
 | **Active Directory** | SRXGLOBAL.COM | Windows Auth + RBAC | Live |
 | **Audit Log** | ISO 27001 | All operations, risk-tiered retention | Live |
 
@@ -168,8 +168,8 @@ the order are hard requirements, the stale-Windows-sign-in gotcha, and a symptom
 ### Running the Supply Chain Workbench locally
 
 Same order as Reports, with Reporting-Service's `WorkbenchSync:DatabasePath` set (its `docs/SETUP.md`). Run both
-repositories from **matching branches**: the PPW Planned Buys and Open PO Actions views need Reporting-Service's
-`planned-buys` and `po-actions` (Workbench release of 2026-11-25). Access comes from `pur-buyer`, `pur-manager` or
+repositories from **matching branches**: the PPW Planned Buys view needs Reporting-Service's `planned-buys` (Workbench
+release of 2026-11-25), and the MSP lines' PO-only rows need `includePoOnly` on `rows` (2026-12-04). Access comes from `pur-buyer`, `pur-manager` or
 `pur-admin` (`config/rbac-config.json`). Symptoms and fixes are in the same troubleshooting table.
 
 Someone whose only portal roles are Supply Chain ones sees the Supply Chain module and Reports only; Invoice Extract,

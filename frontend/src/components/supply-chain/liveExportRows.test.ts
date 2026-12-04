@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PlannedBuyRow, PoActionRow } from '@/services/supplyChainService';
-import { plannedBuysFileName, poActionsFileName, toPlannedBuySheet, toPoActionSheet } from './liveExportRows';
+import type { MspRowPoAction, PlannedBuyRow, PoActionRow, WorkbenchRow } from '@/services/supplyChainService';
+import { plannedBuysFileName, poActionRowsOf, poActionsFileName, toPlannedBuySheet, toPoActionSheet } from './liveExportRows';
 
 const noEntry = { category: null, details: null, plannersNotes: null, updatedBy: null, updatedUtc: null };
 
@@ -65,6 +65,15 @@ describe('toPoActionSheet', () => {
     expect(toPoActionSheet([poAction({ supplierName: undefined })])[0]['Supplier Name']).toBe('');
   });
 
+  it('leaves out POs not yet sent, so the sheet stays the supplier report\'s lines (status 20 to 74)', () => {
+    const sheet = toPoActionSheet([
+      poAction({ poLine: '5311696.1.0', action: 'NOT_SENT', actionName: 'Not yet sent', status: '15' }),
+      poAction({ poLine: '5306540.1.0' }),
+    ]);
+
+    expect(sheet.map(r => r.PO)).toEqual(['5306540.1.0']);
+  });
+
   it('writes the action in the supplier report\'s words and the real line number', () => {
     const [r] = toPoActionSheet([poAction({ poLine: '5307238.280.1' })]);
 
@@ -72,6 +81,52 @@ describe('toPoActionSheet', () => {
     expect(r.Action).toBe('Goods to be Deferred');
     expect(r['Order Qty']).toBe(4000);
     expect(r['New Required ETA']).toBe('2027-02-22');
+  });
+});
+
+describe('poActionRowsOf (the supplier report download from the MSP lines tab)', () => {
+  const noAction = { category: null, details: null, plannersNotes: null, updatedBy: null, updatedUtc: null };
+  const fullAction: MspRowPoAction = {
+    action: 'DEFER', actionName: 'Goods to be Deferred', newRequiredDate: '2027-02-22', reportAm: 'B1', otherMrpEntries: 1,
+    warehouse: 'L01', orderQty: 4000, receivedQty: 10, status: '35', orderSent: '2026-09-25', requestedDate: '2026-12-14',
+    confirmedDate: '2026-12-28', devConfirmDate: '2027-02-22', buyer: 'BUYER2', supplier: 'SUP02',
+    supplierName: 'SUPPLIER TWO', workingDays: 38, mrpActionMessage: 'B1',
+  };
+  const mspRow = (over: Partial<WorkbenchRow> = {}): WorkbenchRow => ({
+    lineKey: '9100001|ITEM-2|1', moOrder: '9100001', moStartDate: '2026-11-20', item: 'ITEM-2', description: 'Filter',
+    supplier: 'SUP02', customer: null, buyer: 'BUYER2', type: 'SMT', status: '35', buyStatus: 'OK', reqQty: 5,
+    qtyShort: null, plannedDate: null, poLine: '5306540.1.0', closedDate: null, entry: noAction,
+    live: { state: 'Found', poStatus: '35', eta: '2026-12-28', requestedDate: '2026-12-14' }, okNg: 'OK',
+    poAction: fullAction, kind: 'Msp', ...over,
+  });
+
+  it('takes the rows with a PO action, one per PO line, with the supplier report\'s columns and the row\'s note', () => {
+    const note = { ...noAction, details: 'Supplier says 12 Dec' };
+    const rows = poActionRowsOf([
+      mspRow({ entry: note }),
+      mspRow({ lineKey: '9100002|ITEM-2|1', moOrder: '9100002' }),   // the same PO line on a second MO
+      mspRow({ lineKey: '9100003|ITEM-3|1', poLine: null, poAction: null }),
+      mspRow({ lineKey: 'PO|5309000.1.0', kind: 'PoOnly', moOrder: '', poLine: '5309000.1.0', item: 'ITEM-9' }),
+    ]);
+
+    expect(rows.map(r => r.poLine)).toEqual(['5306540.1.0', '5309000.1.0']);
+    const sheet = toPoActionSheet(rows);
+    expect(sheet[0]).toMatchObject({
+      'PO': '5306540.1.0', 'Warehouse': 'L01', 'Item number': 'ITEM-2', 'Item Description': 'Filter', 'Order Qty': 4000,
+      'Received Qty': 10, 'Status': '35', 'Order Sent': '2026-09-25', 'Requested ETA Delivery': '2026-12-14',
+      'Confirmed ETA Delivery': '2026-12-28', 'New Required ETA': '2027-02-22', 'Dev. Confirm ETA Date': '2027-02-22',
+      'Buyer': 'BUYER2', 'Action': 'Goods to be Deferred', 'Supplier': 'SUP02', 'Supplier Name': 'SUPPLIER TWO',
+      'Action message (AM)': 'B1', 'MRP action message': 'B1', 'Other MRP entries': 1, 'Details / Issue': 'Supplier says 12 Dec',
+    });
+    expect(sheet[1]['Item number']).toBe('ITEM-9');
+  });
+
+  it('falls back to the row\'s own buyer and supplier when an older server sends only the action', () => {
+    const [r] = poActionRowsOf([mspRow({
+      poAction: { action: 'CONFIRM', actionName: 'Please confirm order', newRequiredDate: null, reportAm: null, otherMrpEntries: 0 },
+    })]);
+
+    expect(r).toMatchObject({ buyer: 'BUYER2', supplier: 'SUP02', warehouse: '', orderQty: null, status: null });
   });
 });
 

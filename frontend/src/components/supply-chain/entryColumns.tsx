@@ -1,7 +1,7 @@
 // src/components/supply-chain/entryColumns.tsx
 // Uses skill: architecture/ui-ux-best-practices
 import type { Category, CategoryView, EntryField, LineEntry } from '@/services/supplyChainService';
-import { clipped } from './cells';
+import { clipped, fieldStamp } from './cells';
 import type { GridColumn } from './DataGrid';
 import EntryCell from './EntryCell';
 import { categoriesFor, type EntryRow } from './entryEdit';
@@ -11,8 +11,11 @@ import { updatedText } from './rowFormat';
 export interface EntryColumnsOptions<T> {
   /** The fields this person's role may change; the others are shown read-only. */
   fields: readonly EntryField[];
-  /** The list, which decides the Category menu: each list has its own reasons. */
-  view: CategoryView;
+  /**
+   * The list, which decides the Category menu: each list has its own reasons. On the MSP lines tab rows differ (a PO-only
+   * row, a line with a PO action), so it can be given per row.
+   */
+  view: CategoryView | ((row: T) => readonly CategoryView[]);
   division: string;
   categories: readonly Category[];
   /** True while the list reloads: cells cannot be edited until it has arrived. */
@@ -29,15 +32,32 @@ export interface EntryColumnsOptions<T> {
 export function entryColumns<T extends EntryRow>({
   fields, view, division, categories, locked, onSaved, rowLabel,
 }: EntryColumnsOptions<T>): GridColumn<T>[] {
-  const menu = categoriesFor(categories, view);
+  // One menu per set of views, built once, so every row with the same views gets the same array.
+  const menus = new Map<string, Category[]>();
+  const menuFor = (row: T): Category[] => {
+    const views = typeof view === 'function' ? view(row) : [view];
+    const key = views.join();
+    let menu = menus.get(key);
+    if (!menu) {
+      menu = categoriesFor(categories, views);
+      menus.set(key, menu);
+    }
+    return menu;
+  };
 
+  // Each field shows the day it was last changed underneath, so a buyer sees what is fresh and what is carried over.
   const column = (id: string, label: string, field: EntryField, width: string): GridColumn<T> => ({
     id, label, kind: 'text',
     value: r => r.entry[field],
-    render: r => fields.includes(field)
-      ? <EntryCell row={r} rowLabel={rowLabel(r)} field={field} division={division}
-          categories={menu} locked={locked} onSaved={onSaved} />
-      : clipped(r.entry[field], width),
+    render: r => (
+      <>
+        {fields.includes(field)
+          ? <EntryCell row={r} rowLabel={rowLabel(r)} field={field} division={division}
+              categories={menuFor(r)} locked={locked} onSaved={onSaved} />
+          : clipped(r.entry[field], width)}
+        {fieldStamp(r.entry, field)}
+      </>
+    ),
   });
 
   return [

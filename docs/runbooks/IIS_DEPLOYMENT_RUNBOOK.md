@@ -49,6 +49,7 @@ Reporting-Service's steps are in its `docs/runbooks/uat-deployment.md`, Section 
 3. [Pre-Deployment Checklist](#pre-deployment-checklist)
 4. [Environment Setup](#environment-setup)
 5. [Build Preparation](#build-preparation)
+   - 0. Set the Release Number First ([RELEASE_VERSIONING.md](RELEASE_VERSIONING.md))
    - 1. Clone/Update Repository
    - 2. Configure Appsettings
    - 3. Configure Connection String
@@ -561,6 +562,18 @@ Restart-WebAppPool -Name "SMPortalPool"
 ---
 
 ## Build Preparation
+
+### 0. Set the Release Number First
+
+The release number and commit are stamped into the build, and shown in the footer and at `/api/version`. Build with
+the release script, which asks for the number when the build needs one and refuses uncommitted work:
+
+```powershell
+.\scripts\Release.ps1 publish -Output C:\Deploy\SM-Portal-Release
+```
+
+It does steps 4 and 5 below (backend publish, frontend build). It also checks that both builds carry the number and
+this commit, and tags the commit locally. Full procedure: [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md).
 
 ### 1. Clone or Update Repository
 
@@ -1881,16 +1894,41 @@ try {
 ### 1b. Supply Chain Workbench (when Reporting-Service has the Workbench)
 
 Signed in as someone in `pur-manager` or `pur-admin`, open **Supply Chain → Workbench** and switch between
-**MSP lines**, **PPW planned buys** and **Open PO actions**:
+**PPW planned buys** and **MSP lines** (two tabs since 2026-12-04; the Open PO actions are on MSP lines):
 
 - Each list loads whole (the row count shows the full list) and every column header sorts and filters.
-- The Category dropdown offers each list's own reasons.
-- In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true`, `planned-buys`,
-  `po-actions`) shows `Content-Encoding: br` over HTTPS, or `gzip` over plain HTTP (browsers offer Brotli on HTTPS
+- The Category dropdown offers each list's own reasons. On MSP lines, a line with a PO action also offers the Open PO
+  reasons, and a **PO only** line offers only those.
+- MSP lines include **PO only** rows (open PO lines on no MSP line). Filter the MO column to "PO only" and note how
+  many there are per division: that count is the coverage figure the two-tabs change was waiting for.
+- **Download as Open PO actions** gives the supplier report's layout.
+- Plan orders show **PLO** in front and PO lines **PO**; a download has the bare numbers.
+- A Category, Details or Planners Notes that holds text shows "updated 04 Dec" (the day it changed) underneath, with who changed it on
+  hover. None anywhere means Reporting-Service is older than the per-field stamps (its schema 4).
+- If a "PO-only lines are missing" warning shows, the open PO lines could not be read: try Refresh. If it never goes,
+  Reporting-Service may be older than the portal (no `includePoOnly`).
+- In the browser's DevTools → Network, the list request (`/api/supply-chain/rows?…&all=true&includePoOnly=true`,
+  `planned-buys`) shows `Content-Encoding: br` over HTTPS, or `gzip` over plain HTTP (browsers offer Brotli on HTTPS
   only). Either means the list is compressed; no `Content-Encoding` means it is not. UAT, 2026-11-26: `gzip`.
 
-If PPW or Open PO fails while MSP lines load, Reporting-Service is older than the portal; see its
+If PPW fails while MSP lines load, Reporting-Service is older than the portal; see its
 `docs/runbooks/TROUBLESHOOTING.md`, "PPW Planned Buys or Open PO Actions Fail While MSP Lines Load".
+
+### 1c. Versions, Then Tag
+
+Signed in, check three things:
+- **The footer** shows `v<number> (<commit>)`, with no "local changes".
+- **`/api/version`** shows `portal` as `<number>+<commit>`, and `reporting` as the Reporting-Service release this
+  one requires (see `CHANGELOG.md`). Neither should be `null`.
+- **The page and the portal** show the same number.
+
+When all of that and the checks above pass, run `.\scripts\Release.ps1 confirm` and paste the footer and the
+`reporting` version. It checks:
+- that the number and commit are a release;
+- that the tag agrees;
+- that Reporting-Service meets the changelog's **Requires**.
+
+Then it pushes the tag. See [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), "After deploying to UAT".
 
 ### 2. Authentication Test (Windows AD)
 
@@ -2175,17 +2213,29 @@ on every edit. Use the person's usual account name, or their MOVEX buyer code if
 2. **Make a password and its hash for each tester** in Windows PowerShell on any machine:
 
    ```powershell
-   $bytes = New-Object byte[] 15; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-   $password = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'      # 20 random characters
-   $salt = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
+   $words = 'amber','anchor','apple','badger','bamboo','beacon','berry','breeze','bridge','cactus','canyon','cedar',
+            'cherry','cloud','cobalt','comet','coral','cotton','crystal','daisy','delta','eagle','ember','falcon',
+            'forest','garden','glacier','harbor','hazel','island','jasmine','kettle','koala','lemon','lotus','mango',
+            'maple','meadow','melon','nectar','ocean','olive','orbit','otter','panda','pebble','pepper','pilot',
+            'planet','quartz','rabbit','river','rocket','saffron','salmon','silver','summit','tiger','tulip','velvet',
+            'walnut','willow','winter','zebra'
+   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+   function Get-Pick([int]$n) { $b = New-Object byte[] 4; $rng.GetBytes($b); [BitConverter]::ToUInt32($b, 0) % $n }
+   $password = '{0}-{1}-{2}' -f $words[(Get-Pick $words.Count)], $words[(Get-Pick $words.Count)], (10 + (Get-Pick 90))
+   $salt = New-Object byte[] 16; $rng.GetBytes($salt)
    $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes($password, $salt, 600000, [Security.Cryptography.HashAlgorithmName]::SHA256)
    $hash = 'pbkdf2-sha256$600000$' + [Convert]::ToBase64String($salt) + '$' + [Convert]::ToBase64String($kdf.GetBytes(32))
    "Password for the tester: $password"
    "PasswordHash for secrets.json: $hash"
    ```
 
+   The password is two words and a number, such as `maple-river-47`. It's easy to read out and remember, and it's
+   thrown away when the AD access is ready. Passwords are case-sensitive. The words and the number are picked with
+   Windows' cryptographic random generator, never `Get-Random`.
+
    Send the password to that tester only, separately from the portal URL. The secrets file holds only the hash.
-   (Checked 2026-11-30: a hash made this way in Windows PowerShell 5.1 is accepted by the portal.)
+   (Checked 2026-11-30: a hash made this way in Windows PowerShell 5.1 is accepted by the portal. The two-word
+   generator was added on 2026-11-30 and changes only how the password is chosen, not how it is hashed.)
 3. **Add the `TestUsers` block** to the server secrets file named by `SMPORTAL_SECRETS_PATH` in `web.config`
    (`C:\ProgramData\Scanfil\SM-Portal\secrets.json`). Deploys never touch that file.
 
@@ -2243,7 +2293,17 @@ protecting it is each endpoint's own `[Authorize]`.
 ### Exposure, accepted for UAT
 
 - **Passwords cross the network readable.** UAT runs on plain HTTP, so test passwords are sent in clear text. Use the
-  generated random passwords, never a real one, and keep `ExpiresOn` short.
+  generated passwords, never a real one, and keep `ExpiresOn` short.
+- **Passwords are guessable with enough attempts.** The two-words-and-a-number style allows about 370,000 passwords
+  (64 × 64 × 90), and the portal does not limit login attempts. Someone on the network who knows a test account's name
+  could guess its password in hours. This is accepted for UAT because:
+  - UAT is reachable only from the internal network (confirmed by Hector Salazar, 2026-11-30);
+  - every attempt is recorded in the audit log, so many failures for one name are visible;
+  - `ExpiresOn` is short;
+  - the accounts reach only the Supply Chain module.
+
+  If a test account is needed for longer, or UAT becomes reachable from outside, make passwords longer (three words) or
+  add a limit on login attempts first.
 - **Test users reach the Supply Chain module only.** The portal refuses them on Invoices, Exchange Rates, Reports and the
   M3 endpoints, and the home page shows those tiles disabled. Giving a test account a `Reporting_*` role has no effect.
   (AD users whose only roles are Supply Chain ones get Supply Chain and Reports: decision 007.)

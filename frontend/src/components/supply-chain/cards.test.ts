@@ -12,6 +12,16 @@ describe('CARDS', () => {
     expect(CARDS.every(c => c.hint.length > 10)).toBe(true);
   });
 
+  it('marks as daily the cards counted from the morning MSP file alone, and only those', () => {
+    expect(CARDS.filter(c => c.daily).map(c => c.key)).toEqual(['gone']);
+  });
+
+  it('says No PO and Overdue to order are corrected during the day, since they are no longer the file alone', () => {
+    for (const key of ['noPo', 'overdueToOrder']) {
+      expect(CARDS.find(c => c.key === key)?.hint).toMatch(/POs raised or cancelled since/);
+    }
+  });
+
   it('has no duplicate keys, so each click asks for its own list', () => {
     expect(new Set(CARDS.map(c => c.key)).size).toBe(CARDS.length);
   });
