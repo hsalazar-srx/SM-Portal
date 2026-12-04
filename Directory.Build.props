@@ -7,6 +7,6 @@
     frontend/package.json. VersionTests fails if the two differ. Procedure: docs/runbooks/RELEASE_VERSIONING.md.
   -->
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 </Project>
