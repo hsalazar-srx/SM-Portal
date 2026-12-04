@@ -565,15 +565,15 @@ Restart-WebAppPool -Name "SMPortalPool"
 
 ### 0. Set the Release Number First
 
-The release number and commit are stamped into the build, and shown in the footer and at `/api/version`. So before
-building:
-- set the number in `Directory.Build.props` **and** `frontend/package.json` (they must match; a test checks);
-- update `CHANGELOG.md`;
-- commit;
-- build from a clean tree.
+The release number and commit are stamped into the build, and shown in the footer and at `/api/version`. Build with
+the release script, which asks for the number when the build needs one and refuses uncommitted work:
 
-A build with uncommitted frontend changes shows "local changes" in the footer; don't deploy it. Full procedure:
-[RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), steps 1–6.
+```powershell
+.\scripts\Release.ps1 publish -Output C:\Deploy\SM-Portal-Release
+```
+
+It does steps 4 and 5 below (backend publish, frontend build). It also checks that both builds carry the number and
+this commit, and tags the commit locally. Full procedure: [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md).
 
 ### 1. Clone or Update Repository
 
@@ -1913,10 +1913,13 @@ Signed in, check three things:
   one requires (see `CHANGELOG.md`). Neither should be `null`.
 - **The page and the portal** show the same number.
 
-When all of that and the checks above pass, tag the deployed commit and push the tag:
-`git tag -a v<number> -m "UAT <date>: …"`, then `git push origin v<number>`.
+When all of that and the checks above pass, run `.\scripts\Release.ps1 confirm` and paste the footer and the
+`reporting` version. It checks:
+- that the number and commit are a release;
+- that the tag agrees;
+- that Reporting-Service meets the changelog's **Requires**.
 
-See [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), steps 7–8.
+Then it pushes the tag. See [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), "After deploying to UAT".
 
 ### 2. Authentication Test (Windows AD)
 

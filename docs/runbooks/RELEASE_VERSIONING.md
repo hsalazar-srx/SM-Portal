@@ -20,8 +20,10 @@ changes only when you cut a release.
 
 ## Where the number lives
 
-SM-Portal has two tools that each read their own file, so the number is written in two places. They must match, and
-`VersionTests.TheBackendAndTheFrontend_CarryTheSameReleaseNumber` fails if they don't.
+SM-Portal has two tools that each read their own file, so the number is written in two places.
+- `scripts/Release.ps1 prepare` writes both.
+- They must match, and `VersionTests.TheBackendAndTheFrontend_CarryTheSameReleaseNumber` fails if they don't, as does
+  the pull request check.
 
 | File | Read by | Shown at |
 |---|---|---|
@@ -45,7 +47,7 @@ Reporting-Service has its own number in its own `Directory.Build.props`, reporte
 - **0.x:** SM-Portal is below 1.0. A reasonable moment for 1.0.0 is the Supply Chain Workbench going live for
   buyers in production; until then MINOR carries new features.
 
-## Procedure
+## Procedure: `scripts/Release.ps1`
 
 ```mermaid
 ---
@@ -55,73 +57,101 @@ config:
   look: classic
 ---
 flowchart LR
-    A["1. Choose the number"] --> B["2. Set it in both files"]
-    B --> C["3. Changelog"]
-    C --> D["4. Tests"]
-    D --> E["5. Release commit"]
-    E --> F["6. Build from a clean tree"]
-    F --> G["Deploy to UAT<br/>(IIS runbook)"]
-    G --> H["7. Check the versions"]
-    H --> I["8. Tag and push the tag"]
-    H -- "a problem" --> J["Fix, then PATCH:<br/>back to 1"]
+    W["Each pull request:<br/>a line under Unreleased<br/>(Release check workflow)"] --> P["Release.ps1 publish"]
+    P -- "needs a number" --> R["asks for it, suggests one;<br/>sets both files, files the changelog,<br/>asks Requires, tests, commits"]
+    R --> B
+    P -- "number ready" --> B["builds; checks both stamps;<br/>tags v&lt;n&gt; locally"]
+    B --> D["Deploy to UAT<br/>(IIS runbook)"]
+    D --> C["Release.ps1 confirm:<br/>compares what UAT shows,<br/>checks Requires, pushes the tag"]
+    C -- "a problem" --> F["Fix + changelog line,<br/>publish again: next PATCH"]
 ```
 
-**The number is stamped when the code is built, so it changes before the build, not after the deploy.** After the
-deploy you only check and tag.
+**The number is stamped when the code is built, so it changes before the build, not after the deploy.** One script
+does the steps and refuses the mistakes. Reporting-Service has the same script; `scripts/release.config.psd1` holds
+what differs.
 
-### Before building
+### While working
 
-1. **Choose the number**, using the table above. Also decide the Reporting-Service number if it is released with
-   this one.
-2. **Set it in both files:**
+- **Each pull request adds a line under `## Unreleased` in `CHANGELOG.md`:**
+  - what people get;
+  - anything **one-way** (an older build cannot undo it);
+  - **Requires:** when it needs a Reporting-Service change.
+- **The Release check workflow** (`.github/workflows/release-check.yml`) fails a pull request when:
+  - it changes shipped code (`src/`, `frontend/` outside tests, `config/`) without a changelog line;
+  - its version files disagree;
+  - its number goes down or reuses a tag.
+- **If people get nothing from a change,** put `[no changelog]` in a commit message.
+- **Run the same check locally** with `.\scripts\Release.ps1 check -PullRequest`.
 
-   ```powershell
-   cd frontend
-   npm version 0.3.0 --no-git-tag-version   # updates package.json and package-lock.json; makes no commit or tag
-   cd ..
-   # then edit Directory.Build.props: <Version>0.3.0</Version>
-   ```
+### Build for UAT
 
-3. **Changelog.** In `CHANGELOG.md`, rename `## Unreleased` to `## 0.3.0 - <date>` and start a new empty
-   `## Unreleased` above it. Under the release, keep or add:
-   - **Requires:** the oldest Reporting-Service release it works with, for example "Reporting-Service 1.1.0 or later
-     (feedback endpoints)".
-   - **One-way:** anything an older build cannot undo, for example "Workbench store upgraded to schema 3".
-4. **Tests:** `dotnet test tests/MovexPortal.Tests.csproj` and, in `frontend/`, `npm test`. `VersionTests` catches
-   the two files disagreeing.
-5. **Release commit:** `chore(release): v0.3.0`, containing only the two version files, `package-lock.json` and
-   the changelog.
-6. **Build from a clean tree.** `git status` must show nothing to commit. Then build as the IIS runbook says, and check
-   `frontend/dist/version.json`:
+```powershell
+.\scripts\Release.ps1 publish -Output C:\Deploy\SM-Portal-Release    # default output: publish\ (git-ignored)
+```
 
-   ```json
-   { "version": "0.3.0", "commit": "<the release commit>", "dirty": false, "built": "..." }
-   ```
+1. **It checks the tree:** it refuses uncommitted changes, and untracked files under `src/`, `frontend/` or
+   `config/`.
+2. **It asks for a release number when the build needs one.** That happens when Unreleased has entries, when the
+   current number is spent (tagged at another commit), or when the number is lower than a released one.
+   - It suggests a number from the commits since the last tag: `feat` → MINOR, otherwise PATCH, `!` or
+     `BREAKING CHANGE` → MAJOR (MINOR while below 1.0). Enter accepts the suggestion.
+   - It refuses a number that isn't higher than the current one and every tag.
+   - It asks for the oldest Reporting-Service release this one needs, unless the Requires line already names one. It
+     writes "Reporting-Service 1.1.0 or later" on that line.
+   - It sets the number in `Directory.Build.props` and `frontend/package.json` (with `package-lock.json`).
+   - It files Unreleased under `## 0.3.0 - <date>`.
+   - It runs `dotnet test tests/MovexPortal.Tests.csproj` and `npm test`.
+   - It commits `chore(release): v0.3.0`, containing only those files. If a test fails, it puts the files back.
+   - `.\scripts\Release.ps1 prepare` does this step on its own.
+3. **It builds the page** (`npm run build`; add `-Install` for `npm ci` first). It checks that
+   `frontend/dist/version.json` says `0.3.0`, this commit, and `"dirty": false`.
+4. **It publishes the backend.** It checks that `MovexPortal.API.dll` is stamped `0.3.0+<this commit>`.
+5. **It tags the commit `v0.3.0` locally.** From then on the number is spent: building other code under it is
+   refused.
 
-   `"dirty": true` means something was not committed: commit it or discard it, then build again.
+Then deploy as the IIS runbook says: the backend from the output folder, the page from `frontend/dist`.
 
 ### After deploying to UAT
 
-7. **Check the versions**, signed in to UAT:
-   - The footer shows `v0.3.0 (<commit>)`, with no "local changes".
-   - `GET /api/version` shows `portal: "0.3.0+<commit>"` and `reporting` with the Reporting-Service release you meant
-     to pair it with (not `null`).
-   - Open **Share feedback** in Supply Chain. Under "Sent with it", the Versions line shows the page, portal and
-     Reporting builds you expect.
-8. **Tag the deployed commit**, only once step 7 passes, so that a tag always means "this ran in UAT":
+```powershell
+.\scripts\Release.ps1 confirm      # asks for the versions UAT shows
+```
 
-   ```powershell
-   git tag -a v0.3.0 -m "UAT <date>: <one line on what the release brings>"
-   git push origin v0.3.0
-   ```
+1. **Paste what UAT shows,** signed in:
+   - the footer (`v0.3.0 (4ab0516)`) or `portal` from `GET /api/version`;
+   - then `reporting` from the same response.
+2. **It refuses when:**
+   - the build had local changes;
+   - that commit doesn't carry the number and its changelog entry;
+   - the tag points elsewhere;
+   - the Reporting-Service release is older than **Requires**.
+3. **Otherwise it pushes the tag** (asking first). It can run on another clone than the one that built, after a
+   `git fetch`.
+4. **Open Share feedback in Supply Chain,** and check the Versions line under "Sent with it".
+5. **Tell the testers the release number.** Their feedback carries it, so an item names the release it was seen on.
 
-   Then tell the testers the release number: their feedback carries it, so an item names the release it was seen on.
+**Read-only check at any time:** `.\scripts\Release.ps1 check` says whether this commit can be built for UAT, and
+why not.
 
 ### When UAT finds a problem
 
-- **Fix it, and release the next PATCH (0.3.1) from step 1.** Don't move a tag or rebuild a spent number.
+- **Fix it, add the changelog line, and `publish` again.** It asks for the next PATCH (0.3.1), because the old
+  number is spent. Don't move a tag.
+- **A number tagged by `publish` that never reached UAT** (the deploy was abandoned) can be freed: delete the local
+  tag with `git tag -d v0.3.0`. Do this only if the tag was never pushed.
 - **Rolling back** follows the IIS runbook. The footer then shows the older release again, and open tabs offer a
   reload.
+
+### By hand, if the script can't run
+
+1. Set both files: `npm version <n> --no-git-tag-version` in `frontend/`, then `<Version>` in
+   `Directory.Build.props`.
+2. File Unreleased under the number.
+3. Run the tests.
+4. Commit `chore(release): v<n>`.
+5. Build from a clean tree, and check `version.json`.
+6. Check the versions after the deploy.
+7. Run `git tag -a v<n>` and `git push origin v<n>`.
 
 ### Promoting to production
 
@@ -141,3 +171,6 @@ deploy you only check and tag.
 | `reporting` is `null` in `/version` | Reporting-Service can't be reached, or its build predates the version field (a5416b9). |
 | A tester says "it still looks old" | Their tab predates the deploy. The newer-version banner offers a reload within 15 minutes, or when the tab is reopened. |
 | Do I bump for a docs-only change? | No release, no bump: nothing was deployed. |
+| `publish` says the number is spent | Code changed since that number was built. Add the changelog line; `publish` asks for the next number. |
+| The pull request check fails on the changelog | Add a line under `## Unreleased`, or `[no changelog]` in a commit message if people get nothing. |
+| `confirm` says Reporting-Service is too old | Deploy the Reporting-Service release named under **Requires** first, then run `confirm` again. |

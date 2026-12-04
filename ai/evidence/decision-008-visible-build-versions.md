@@ -69,9 +69,17 @@
   avoids it.
 - **`version.json` must be deployed with the rest of `dist/`.** It is, because `npm run build` writes it there. If it
   is missing, the check finds nothing and stays quiet.
-- **The release number is set by hand, once per release, before the build.** It goes in `Directory.Build.props` and
-  `frontend/package.json`, which a test keeps equal; SM-Portal starts at 0.2.0 and Reporting-Service at 1.0.0. Each
-  deployed commit is tagged `v<number>` after UAT checks pass, and `CHANGELOG.md` records each release. Procedure:
+- **The release number is chosen by a person, once per release, before the build.** It goes in
+  `Directory.Build.props` and `frontend/package.json`, which a test keeps equal; SM-Portal starts at 0.2.0 and
+  Reporting-Service at 1.0.0. `CHANGELOG.md` records each release.
+- **`scripts/Release.ps1` does the steps, and refuses the mistakes** (2026-12-04, the same script in both repos):
+  - `publish` asks for a number when the build needs one, and refuses a spent or lower one;
+  - it refuses uncommitted work, and checks both stamps;
+  - `confirm` checks what UAT shows, including the Reporting-Service release against **Requires**, then pushes the
+    `v<number>` tag;
+  - a pull request workflow checks the changelog and numbers.
+
+  The number isn't asked per pull request, because several pull requests go into one UAT release. Procedure:
   `docs/runbooks/RELEASE_VERSIONING.md`.
 
 ## References

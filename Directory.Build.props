@@ -3,8 +3,8 @@
     The release number of SM-Portal, for every .NET project in this repo. The .NET SDK stamps it, plus the git commit,
     as the informational version ("0.2.0+3e4ed9e") that GET /version reports.
 
-    Change it only when cutting a release, together with "version" in frontend/package.json (npm version <n>
-    no-git-tag-version). VersionTests fails if the two differ. Procedure: docs/runbooks/RELEASE_VERSIONING.md.
+    Don't edit it by hand: scripts/Release.ps1 prepare asks for the number and sets it here and in
+    frontend/package.json. VersionTests fails if the two differ. Procedure: docs/runbooks/RELEASE_VERSIONING.md.
   -->
   <PropertyGroup>
     <Version>0.2.0</Version>

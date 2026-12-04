@@ -1,7 +1,8 @@
 # Changelog
 
-What each SM-Portal release brings, newest first. The release number is in `Directory.Build.props` and
-`frontend/package.json`; how to cut a release: `docs/runbooks/RELEASE_VERSIONING.md`.
+What each SM-Portal release brings, newest first. Add a line under **Unreleased** with each change people will
+notice; `scripts/Release.ps1 prepare` files them under the release number when one is cut
+(`docs/runbooks/RELEASE_VERSIONING.md`).
 
 Each release lists **Requires** (the oldest Reporting-Service release it works with) and **One-way** (anything an
 older build cannot undo) when they apply.
@@ -24,7 +25,7 @@ Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/w
   - the footer shows the release and commit;
   - `GET /version` reports the portal's and Reporting-Service's builds, and feedback records all three;
   - an open tab offers a reload when a newer build is deployed.
-- **Requires:** Reporting-Service with the feedback endpoints and the health `version` field (its next release).
+- **Requires:** Reporting-Service with the feedback endpoints and the health `version` field.
 
 ## 0.2.0
 
