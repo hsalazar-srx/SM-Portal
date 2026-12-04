@@ -26,19 +26,35 @@ function isRole(value: unknown): value is SupplyChainRole {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
 }
 
-/** What a person recorded against a line. Every field is null until someone sets it. */
+/** Who last changed one field and when: the account, and a UTC time written without a zone ("2026-12-04T03:15:00"). */
+export interface FieldStamp {
+  by: string;
+  utc: string;
+}
+
+/**
+ * What a person recorded against a line. Every field is null until someone sets it. `updatedBy` / `updatedUtc` are the
+ * line's last change; each field also carries its own (`categoryUpdated`, ...), null until that field is first changed
+ * and absent from a Reporting-Service older than schema 4.
+ */
 export interface LineEntry {
   category: string | null;
   details: string | null;
   plannersNotes: string | null;
   updatedBy: string | null;
   updatedUtc: string | null;
+  categoryUpdated?: FieldStamp | null;
+  detailsUpdated?: FieldStamp | null;
+  plannersNotesUpdated?: FieldStamp | null;
 }
 
 const ENTRY_FIELDS = ['category', 'details', 'plannersNotes'] as const;
 
 /** The three things a person can write against a line. */
 export type EntryField = (typeof ENTRY_FIELDS)[number];
+
+/** The name of a field's own "last changed" stamp on a LineEntry. */
+export const fieldStampKey = <F extends EntryField>(field: F) => `${field}Updated` as const;
 
 /**
  * PATCH /supply-chain/entry. A field left out is not changed; an empty string clears it (null would mean "leave

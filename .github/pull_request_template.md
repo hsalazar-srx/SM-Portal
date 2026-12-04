@@ -1,5 +1,3 @@
-<!-- PR title: Conventional Commits, e.g. "feat: per-department report roles". Write N/A rather than deleting a section. -->
-
 ## Summary
 <!-- Why this change is needed, then what it does. 1-3 sentences. -->
 
@@ -23,6 +21,13 @@ Closes #(issue number) · ADR / vault learning:
 - [ ] `npm run lint` and `npm run build` pass (if `frontend/` changed)
 - [ ] Config changes (`config/*.json`) covered by a test that loads the real file
 - [ ] Manual check — environment and steps:
+
+## Release
+<!-- The "Release check" workflow runs scripts/Release.ps1 check -PullRequest on this PR. The release number is not set
+     here: Release.ps1 prepare asks for it before a UAT build (docs/runbooks/RELEASE_VERSIONING.md). -->
+- [ ] `CHANGELOG.md` → `## Unreleased` says what people get from this change (or a commit says `[no changelog]`)
+- [ ] Needs a Reporting-Service change: the Unreleased **Requires:** line says which
+- [ ] One-way changes and new settings are noted under Unreleased
 
 ## Checklist
 - [ ] New or changed endpoints have an RBAC check, audit logging and masked sensitive fields

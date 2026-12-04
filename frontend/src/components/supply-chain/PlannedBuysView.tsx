@@ -10,7 +10,7 @@ import { Caption } from '@/components/ui/typography';
 import supplyChainService, {
   type Category, type PlannedBuyRow, type PlannedBuysPage, type SupplyChainRole,
 } from '@/services/supplyChainService';
-import { clipped, codeWithText, muted } from './cells';
+import { clipped, codeWithText, muted, orderNumber } from './cells';
 import DataGrid, { type GridColumn } from './DataGrid';
 import DownloadButton from './DownloadButton';
 import { entryColumns } from './entryColumns';
@@ -117,7 +117,7 @@ export default function PlannedBuysView({
     },
     {
       id: 'planOrder', label: 'Plan order', kind: 'number', value: r => r.planOrder,
-      render: r => <span className="font-mono">{r.planOrder}</span>,
+      render: r => orderNumber('PLO', r.planOrder),
     },
     ...entryColumns<PlannedBuyRow>({
       fields: editableFields(role), view: 'ppw', division, categories, locked: loading, onSaved: showSaved,

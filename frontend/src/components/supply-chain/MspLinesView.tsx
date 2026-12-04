@@ -12,7 +12,7 @@ import supplyChainService, {
 } from '@/services/supplyChainService';
 import BulkBar from './BulkBar';
 import { bulkFields } from './bulkEdit';
-import { clipped, codeWithText, muted } from './cells';
+import { clipped, codeWithText, muted, orderNumber } from './cells';
 import DataGrid, { type GridColumn } from './DataGrid';
 import DownloadButton from './DownloadButton';
 import { entryColumns } from './entryColumns';
@@ -23,8 +23,8 @@ import { poLineSortKey, type CellValue, type GridState } from './gridModel';
 import { poActionRowsOf, poActionsFileName, toPoActionSheet } from './liveExportRows';
 import PoActionBadge from './PoActionBadge';
 import {
-  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, lineCorrections, okNgDisplay, poActionOrder,
-  poStatusText,
+  buyStatusVariant, DASH, dateText, etaText, formatNumber, freshnessCaption, lineCorrections, okNgDisplay, poActionOrder,
+  poStatusLabel,
 } from './rowFormat';
 import { selectedRows, toggleLine, togglePage, type Selection } from './selection';
 import { useGridRows } from './useGridRows';
@@ -60,6 +60,9 @@ const PO_ONLY = 'PO only';
 const PO_ONLY_TITLE = 'An open PO line on no MSP line, so it has no MO: a stock buy, a PO for an MO outside MSP\'s range, '
   + 'or one MSP did not allocate. Its PO status, ETA and action are read live from MOVEX.';
 const isPoOnly = (r: WorkbenchRow) => r.kind === 'PoOnly';
+
+const PO_STATUS_TITLE = 'The PO line\'s status in MOVEX, read live: the lowest of its sub-lines. A code without a '
+  + 'meaning has none confirmed yet.';
 
 /** Names the row for a screen reader and the bulk edit. */
 const rowLabel = (r: WorkbenchRow) => (isPoOnly(r) ? `PO line ${r.poLine ?? ''}` : `MO ${r.moOrder}, ${r.item}`);
@@ -98,9 +101,12 @@ const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
   },
   {
     id: 'poLine', label: 'PO line', kind: 'text', daily: true, value: r => r.poLine, sortValue: r => poLineSortKey(r.poLine),
-    render: r => <span className="font-mono">{r.poLine ?? '—'}</span>,
+    render: r => (r.poLine ? orderNumber('PO', r.poLine) : DASH),
   },
-  { id: 'poStatus', label: 'PO status', kind: 'text', value: r => poStatusText(r.live), render: r => poStatusText(r.live) },
+  {
+    id: 'poStatus', label: 'PO status', kind: 'text', value: r => poStatusLabel(r.live),
+    render: r => <span className="whitespace-nowrap" title={PO_STATUS_TITLE}>{poStatusLabel(r.live)}</span>,
+  },
   {
     id: 'qty', label: 'Req qty', kind: 'number', align: 'right', daily: true, value: r => r.reqQty,
     render: r => <span className="font-mono">{formatNumber(r.reqQty)}</span>,
