@@ -8,6 +8,7 @@ import {
   type EntryRequest,
   type LineEntry,
   type SupplyChainRole,
+  type WorkbenchRow,
 } from '@/services/supplyChainService';
 import { formatNumber, shortUser, utcText } from './rowFormat';
 
@@ -24,11 +25,33 @@ export interface EntryRow {
 export const MAX_TEXT_LENGTH = 1000;
 
 /**
- * The menu entries a list offers. Reporting-Service refuses a category not meant for the row's list, so the menu shows
- * only those. An entry without views (an older server) is offered everywhere.
+ * The menu entries a list (or a row taking several lists' codes) offers. Reporting-Service refuses a category not meant
+ * for the row, so the menu shows only those. An entry without views (an older server) is offered everywhere.
  */
-export function categoriesFor(categories: readonly Category[], view: CategoryView): Category[] {
-  return categories.filter(c => !c.views || c.views.includes(view));
+export function categoriesFor(categories: readonly Category[], view: CategoryView | readonly CategoryView[]): Category[] {
+  const views: readonly CategoryView[] = typeof view === 'string' ? [view] : view;
+  return categories.filter(c => !c.views || c.views.some(v => views.includes(v)));
+}
+
+const MSP_VIEWS: readonly CategoryView[] = ['msp'];
+const MSP_AND_PO_VIEWS: readonly CategoryView[] = ['msp', 'po'];
+const PO_VIEWS: readonly CategoryView[] = ['po'];
+
+/**
+ * Whose Category codes a row of the MSP lines tab offers. A PO-only row takes the Open PO codes, as on the Open PO
+ * actions tab it replaced. An MSP line takes the MSP codes, plus the Open PO codes when its PO line has an action, since
+ * those actions moved onto MSP lines (2026-12-04). That second rule is the default until purchasing answers Q9; the
+ * server accepts Open PO codes on any MSP line (CategoryView.AcceptedFor), so only this needs to change.
+ */
+export function categoryViewsOf(row: WorkbenchRow): readonly CategoryView[] {
+  if (row.kind === 'PoOnly') return PO_VIEWS;
+  return row.poAction ? MSP_AND_PO_VIEWS : MSP_VIEWS;
+}
+
+/** The views every one of the rows takes, so a bulk edit never offers a code that one of them would refuse. */
+export function sharedCategoryViews(rows: readonly WorkbenchRow[]): CategoryView[] {
+  const [first, ...rest] = rows.map(categoryViewsOf);
+  return (first ?? []).filter(v => rest.every(views => views.includes(v)));
 }
 
 /**

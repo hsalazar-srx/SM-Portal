@@ -28,6 +28,7 @@ export function toExportRows(rows: readonly WorkbenchRow[]): ExportRow[] {
     'PO cancelled in MOVEX': r.poCancelled ? 'Yes' : '',
     'PO raised since MSP file': r.poRaisedSinceFile?.poLine ?? '',
     'PO line': r.poLine ?? '',
+    'PO only': r.kind === 'PoOnly' ? 'Yes' : '',
     'PO status': blank(poStatusText(r.live)),
     'Req qty': r.reqQty ?? '',
     'Requested': r.live.requestedDate ?? '',

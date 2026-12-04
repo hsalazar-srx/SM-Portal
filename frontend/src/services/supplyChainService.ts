@@ -123,7 +123,14 @@ export interface WorkbenchRow {
   poRaisedSinceFile?: RaisedPo | null;
   /** The line's PO line is cancelled in MOVEX now (status 99): the line is NG and back in No PO. */
   poCancelled?: boolean;
+  /**
+   * "Msp" for a line of the MSP file; "PoOnly" for an open PO line on no MSP line (asked for with `includePoOnly`), whose
+   * key is `PO|<po>.<line>.<sub>` and which has no MO, customer, MSP status or quantity. Absent from an older server: "Msp".
+   */
+  kind?: RowKind;
 }
+
+export type RowKind = 'Msp' | 'PoOnly';
 
 /** A PO line raised since the MSP file. `entered` is the server's local time without a zone, like `MspFile.writtenAt`. */
 export interface RaisedPo {
@@ -138,7 +145,10 @@ export interface RaisedPo {
  */
 export type PoActionCode = 'CANCEL' | 'CONFIRM' | 'DEFER' | 'BRING_FORWARD' | 'NO_ACTION' | 'NOTE_NO_ACTION' | 'NOT_SENT';
 
-/** The supplier report's action shown on an MSP row. */
+/**
+ * The supplier report's action shown on an MSP row. The fields after `otherMrpEntries` are the report's other columns,
+ * for its download from the MSP lines tab; they are absent from a server older than the two tabs (2026-12-04).
+ */
 export interface MspRowPoAction {
   action: PoActionCode;
   /** The action in the supplier report's own words. */
@@ -149,6 +159,19 @@ export interface MspRowPoAction {
   reportAm: string | null;
   /** How many more MRP entries MOVEX holds for the line; the earliest is the one shown. */
   otherMrpEntries: number;
+  warehouse?: string | null;
+  orderQty?: number | null;
+  receivedQty?: number | null;
+  status?: string | null;
+  orderSent?: string | null;
+  requestedDate?: string | null;
+  confirmedDate?: string | null;
+  devConfirmDate?: string | null;
+  buyer?: string | null;
+  supplier?: string | null;
+  supplierName?: string | null;
+  workingDays?: number | null;
+  mrpActionMessage?: string | null;
 }
 
 /**
@@ -202,7 +225,7 @@ export interface PlannedBuysPage {
   correlationId: string;
 }
 
-/** One open PO line with the supplier action report's action and the note kept against the PO line. */
+/** One open PO line with the supplier action report's action and its note: a row of the supplier report download. */
 export interface PoActionRow {
   lineKey: string;
   poLine: string;
@@ -231,23 +254,6 @@ export interface PoActionRow {
   entry: LineEntry;
 }
 
-/** An action the Open PO list can be filtered by, in the supplier report's order. */
-export interface PoActionType {
-  code: PoActionCode;
-  name: string;
-  hint: string | null;
-}
-
-export interface PoActionsPage {
-  rows: PoActionRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-  actionTypes: PoActionType[];
-  liveAvailable: boolean;
-  correlationId: string;
-}
-
 /**
  * The MSP file the stored lines come from: the last one applied for the division. `writtenAt` is the server's local
  * time, written without a zone ("2026-11-09T05:50:00").
@@ -270,6 +276,11 @@ export interface RowsPage {
   mspFile?: MspFile | null;
   /** False when POs raised since the MSP file could not be looked for: No PO is then the file's view. */
   newPosChecked?: boolean;
+  /**
+   * With `includePoOnly`: true when the PO-only rows are in the list, false when the open PO lines could not be read.
+   * Absent from a server older than the two tabs.
+   */
+  poOnlyIncluded?: boolean;
 }
 
 /** The cards. A count is null when it needs MOVEX and MOVEX could not be read. */
@@ -450,11 +461,6 @@ class SupplyChainService {
   /** One page of PPW planned buys, read live from MOVEX. `params`: see plannedBuysState.toPlannedBuysParams. */
   getPlannedBuys(params: Record<string, string>, signal?: AbortSignal): Promise<PlannedBuysPage> {
     return this.get('planned-buys', params, signal);
-  }
-
-  /** One page of open PO lines with their action, read live from MOVEX. `params`: see poActionsState.toPoActionsParams. */
-  getPoActions(params: Record<string, string>, signal?: AbortSignal): Promise<PoActionsPage> {
-    return this.get('po-actions', params, signal);
   }
 
   /** The Category menu, in the order managers set. */

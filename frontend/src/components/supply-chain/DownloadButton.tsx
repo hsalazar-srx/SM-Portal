@@ -28,8 +28,8 @@ type Progress =
  * in the layout the list's old export had. The list is already in the browser, so nothing is fetched again.
  */
 export default function DownloadButton<T>({
-  source, disabled, movexUnavailable,
-}: { source: DownloadSource<T>; disabled: boolean; movexUnavailable: boolean }) {
+  source, disabled, movexUnavailable, label = 'Download Excel',
+}: { source: DownloadSource<T>; disabled: boolean; movexUnavailable: boolean; label?: string }) {
   const [progress, setProgress] = useState<Progress>({ kind: 'idle' });
 
   async function download() {
@@ -37,9 +37,10 @@ export default function DownloadButton<T>({
     setProgress({ kind: 'building' });
     await new Promise(resolve => setTimeout(resolve, 0));
     try {
-      const rows = source.rows();
-      exportRowsToExcel(source.toSheet(rows), source.sheetName, source.fileName(new Date()));
-      setProgress({ kind: 'done', lines: rows.length });
+      // The count is the sheet's: a layout may leave rows out (the supplier report leaves out POs not yet sent).
+      const sheet = source.toSheet(source.rows());
+      exportRowsToExcel(sheet, source.sheetName, source.fileName(new Date()));
+      setProgress({ kind: 'done', lines: sheet.length });
     } catch (err: unknown) {
       setProgress({ kind: 'failed', message: err instanceof Error ? err.message : 'The file could not be built. Please try again.' });
     }
@@ -56,7 +57,7 @@ export default function DownloadButton<T>({
       )}
       {progress.kind === 'failed' && <span role="alert" className="text-xs text-error">{progress.message}</span>}
       <Button variant="secondary" size="sm" onClick={() => void download()} disabled={disabled || progress.kind === 'building'}>
-        Download Excel
+        {label}
       </Button>
     </div>
   );

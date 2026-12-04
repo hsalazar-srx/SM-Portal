@@ -12,13 +12,15 @@ export interface WorkbenchPreset {
   buyer?: string;
 }
 
-/** The Workbench's row types: what a buyer works from. */
-export type RowType = 'ppw' | 'msp' | 'po';
+/**
+ * The Workbench's row types: what a buyer works from. Two tabs since 2026-12-04 (Ruwani's feedback): the Open PO actions
+ * are on the MSP lines, and open PO lines on no MSP line are "PO only" rows there.
+ */
+export type RowType = 'ppw' | 'msp';
 
 export const ROW_TYPES: readonly { id: RowType; label: string }[] = [
   { id: 'ppw', label: 'PPW planned buys' },
   { id: 'msp', label: 'MSP lines' },
-  { id: 'po', label: 'Open PO actions' },
 ];
 
 /**
@@ -40,10 +42,12 @@ export interface MspSource {
   division: string;
   card: CardKey | null;
   includeGone: boolean;
+  /** Also the open PO lines on no MSP line ("PO only"). Shown by default; a card leaves them out. */
+  includePoOnly: boolean;
 }
 
 export function initialMspSource(division: string = DEFAULT_DIVISION, preset?: WorkbenchPreset): MspSource {
-  return { division, card: preset?.card ?? null, includeGone: false };
+  return { division, card: preset?.card ?? null, includeGone: false, includePoOnly: true };
 }
 
 /** Clicking a card shows only its lines; clicking the active card again shows everything. */
@@ -51,11 +55,15 @@ export function toggleCard(source: MspSource, card: CardKey): MspSource {
   return { ...source, card: source.card === card ? null : card };
 }
 
-/** The query string for GET /supply-chain/rows: the whole list, the card and gone lines when set. */
+/**
+ * The query string for GET /supply-chain/rows: the whole list, and the card, gone lines and PO-only lines when set.
+ * PO-only lines are not asked for with a card: cards count MSP lines, and the server would leave them out anyway.
+ */
 export function toRowsParams(source: MspSource, refresh = false): Record<string, string> {
   const params: Record<string, string> = { division: source.division, all: 'true' };
   if (source.card) params.card = source.card;
   if (source.includeGone) params.includeGone = 'true';
+  if (source.includePoOnly && !source.card) params.includePoOnly = 'true';
   if (refresh) params.refresh = 'true';
   return params;
 }
@@ -76,7 +84,7 @@ export function isStale(loadedAt: Date | null, now: Date): boolean {
   return loadedAt !== null && now.getTime() - loadedAt.getTime() >= STALE_AFTER_MS;
 }
 
-/** The query string for the live lists (PPW planned buys, open PO actions): the division's whole list. */
+/** The query string for the live list (PPW planned buys): the division's whole list. */
 export function toListParams(division: string, refresh = false): Record<string, string> {
   return refresh ? { division, all: 'true', refresh: 'true' } : { division, all: 'true' };
 }

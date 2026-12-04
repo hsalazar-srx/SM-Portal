@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEntryRequest,
   categoriesFor,
+  categoryViewsOf,
   conflictStatus,
   editableFields,
   failureStatus,
@@ -10,6 +11,7 @@ import {
   MAX_TEXT_LENGTH,
   retryAgainstTheirs,
   sameText,
+  sharedCategoryViews,
   statusOfError,
   textProblem,
   withEntry,
@@ -30,6 +32,33 @@ describe('categoriesFor', () => {
   it('offers each list only the entries meant for it, in menu order', () => {
     expect(categoriesFor(menu, 'po').map(c => c.name)).toEqual(['Customer Supply', 'Executed', 'From an older server']);
     expect(categoriesFor(menu, 'msp').map(c => c.name)).toEqual(['Received', 'Customer Supply', 'From an older server']);
+  });
+
+  it('offers the entries of any of several views once each, in menu order', () => {
+    expect(categoriesFor(menu, ['msp', 'po']).map(c => c.name))
+      .toEqual(['Received', 'Customer Supply', 'Executed', 'From an older server']);
+    expect(categoriesFor(menu, []).map(c => c.name)).toEqual(['From an older server']);
+  });
+});
+
+describe('categoryViewsOf (MSP lines tab)', () => {
+  const action = { action: 'DEFER' as const, actionName: 'Goods to be Deferred', newRequiredDate: null, reportAm: null, otherMrpEntries: 0 };
+  const line = (over: Partial<WorkbenchRow>) => ({ kind: 'Msp', poAction: null, ...over }) as WorkbenchRow;
+
+  it('gives an MSP line the MSP codes, and the Open PO codes too when its PO line has an action (Q9 default)', () => {
+    expect(categoryViewsOf(line({}))).toEqual(['msp']);
+    expect(categoryViewsOf(line({ poAction: action }))).toEqual(['msp', 'po']);
+  });
+
+  it('gives a PO-only line the Open PO codes, as on the Open PO actions tab', () => {
+    expect(categoryViewsOf(line({ kind: 'PoOnly', poAction: action }))).toEqual(['po']);
+  });
+
+  it('gives ticked lines the views every one of them takes, so a bulk edit never offers a code one of them refuses', () => {
+    expect(sharedCategoryViews([line({ poAction: action }), line({ poAction: action })])).toEqual(['msp', 'po']);
+    expect(sharedCategoryViews([line({ poAction: action }), line({})])).toEqual(['msp']);
+    expect(sharedCategoryViews([line({ poAction: action }), line({ kind: 'PoOnly', poAction: action })])).toEqual(['po']);
+    expect(sharedCategoryViews([line({}), line({ kind: 'PoOnly', poAction: action })])).toEqual([]);
   });
 });
 

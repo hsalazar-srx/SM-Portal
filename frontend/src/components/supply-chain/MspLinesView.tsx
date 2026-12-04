@@ -16,13 +16,15 @@ import { clipped, codeWithText, muted } from './cells';
 import DataGrid, { type GridColumn } from './DataGrid';
 import DownloadButton from './DownloadButton';
 import { entryColumns } from './entryColumns';
-import { categoriesFor, editableFields } from './entryEdit';
+import { categoriesFor, categoryViewsOf, editableFields, sharedCategoryViews } from './entryEdit';
 import { exportFileName, toExportRows } from './exportRows';
 import GridToolbar from './GridToolbar';
 import { poLineSortKey, type CellValue, type GridState } from './gridModel';
+import { poActionRowsOf, poActionsFileName, toPoActionSheet } from './liveExportRows';
 import PoActionBadge from './PoActionBadge';
 import {
-  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, lineCorrections, okNgDisplay, poStatusText,
+  buyStatusVariant, dateText, etaText, formatNumber, freshnessCaption, lineCorrections, okNgDisplay, poActionOrder,
+  poStatusText,
 } from './rowFormat';
 import { selectedRows, toggleLine, togglePage, type Selection } from './selection';
 import { useGridRows } from './useGridRows';
@@ -40,18 +42,36 @@ const fetchLines = (source: MspSource, refresh: boolean) => supplyChainService.g
 /** How long after the last save the card counts are read again. */
 const SUMMARY_AFTER_SAVES_MS = 3000;
 
-/** What the search box looks in: the fields of the MSP file a buyer types to find a line. */
+/**
+ * What the search box looks in: the fields of the MSP file a buyer types to find a line, and the PO line's supplier name
+ * (from the supplier report), which buyers searched on the Open PO actions tab.
+ */
 const SEARCH_HINT = 'Item, MO, description, supplier, customer or PO line';
-const searchFields = (r: WorkbenchRow): CellValue[] => [r.item, r.moOrder, r.description, r.supplier, r.customer, r.poLine];
+const searchFields = (r: WorkbenchRow): CellValue[] =>
+  [r.item, r.moOrder, r.description, r.supplier, r.customer, r.poLine, r.poAction?.supplierName];
 
 const OK_NG_UNKNOWN = 'Unknown';
+
+/**
+ * An open PO line on no MSP line: a stock buy, a PO for an MO outside MSP's range, or one MSP's allocation left over.
+ * It has no MO, so the MO column says so, and filtering that column to it lists them all.
+ */
+const PO_ONLY = 'PO only';
+const PO_ONLY_TITLE = 'An open PO line on no MSP line, so it has no MO: a stock buy, a PO for an MO outside MSP\'s range, '
+  + 'or one MSP did not allocate. Its PO status, ETA and action are read live from MOVEX.';
+const isPoOnly = (r: WorkbenchRow) => r.kind === 'PoOnly';
+
+/** Names the row for a screen reader and the bulk edit. */
+const rowLabel = (r: WorkbenchRow) => (isPoOnly(r) ? `PO line ${r.poLine ?? ''}` : `MO ${r.moOrder}, ${r.item}`);
 
 // Columns marked daily come from the morning MSP file; the rest are read live from MOVEX or entered by buyers.
 const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
   { id: 'buyer', label: 'Buyer', kind: 'text', daily: true, value: r => r.buyer, render: r => muted(r.buyer) },
   {
-    id: 'mo', label: 'MO', kind: 'text', daily: true, value: r => r.moOrder,
-    render: r => <span className="font-mono">{r.moOrder}</span>,
+    id: 'mo', label: 'MO', kind: 'text', daily: true, value: r => (isPoOnly(r) ? PO_ONLY : r.moOrder),
+    render: r => (isPoOnly(r)
+      ? <span title={PO_ONLY_TITLE}><Badge size="sm" variant="info">{PO_ONLY}</Badge></span>
+      : <span className="font-mono">{r.moOrder}</span>),
   },
   { id: 'moStart', label: 'MO start', kind: 'date', daily: true, value: r => r.moStartDate, render: r => dateText(r.moStartDate) },
   { id: 'item', label: 'Item', kind: 'text', daily: true, value: r => r.item, render: r => codeWithText(r.item, r.description) },
@@ -95,11 +115,17 @@ const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
     },
   },
   {
+    // The weekly supplier action report's action; its filter is the former Open PO actions tab's action list.
     id: 'poAction', label: 'PO action', kind: 'text', value: r => r.poAction?.actionName,
+    sortValue: r => poActionOrder(r.poAction?.action),
     render: r => (r.poAction
       ? <PoActionBadge action={r.poAction.action} name={r.poAction.actionName}
           newRequiredDate={r.poAction.newRequiredDate} otherMrpEntries={r.poAction.otherMrpEntries} />
       : muted(null)),
+  },
+  {
+    id: 'newRequired', label: 'New required (MRP)', kind: 'date', value: r => r.poAction?.newRequiredDate,
+    render: r => <span className="whitespace-nowrap">{dateText(r.poAction?.newRequiredDate ?? null)}</span>,
   },
 ];
 
@@ -107,6 +133,10 @@ const COLUMNS: readonly GridColumn<WorkbenchRow>[] = [
  * The MSP lines: cards that pick which lines are loaded, then the lines as an Excel-style list (every heading sorts
  * and filters) with their live MOVEX fields. The person's role decides which cells are editable and whether lines can
  * be ticked for a bulk edit. Reporting-Service decides which lines the person may see and change.
+ *
+ * Since the Open PO actions tab was folded in (2026-12-04), a line whose PO line is open carries the supplier report's
+ * action, and the open PO lines on no MSP line follow the MSP lines as "PO only" rows. The supplier report's own layout
+ * downloads from here.
  *
  * Ticked lines belong to the list on screen: any change to the cards, filters, sort or paging unticks them. The lines
  * and the summary load separately, so the table appears without waiting for the (slower) summary.
@@ -175,8 +205,8 @@ export default function MspLinesView({
   const columns = useMemo(() => [
     ...COLUMNS,
     ...entryColumns<WorkbenchRow>({
-      fields: editableFields(role), view: 'msp', division: source.division, categories,
-      locked: loading || bulkRunning, onSaved: entrySaved, rowLabel: r => `MO ${r.moOrder}, ${r.item}`,
+      fields: editableFields(role), view: categoryViewsOf, division: source.division, categories,
+      locked: loading || bulkRunning, onSaved: entrySaved, rowLabel,
     }),
   ], [role, source.division, categories, loading, bulkRunning, entrySaved]);
 
@@ -217,6 +247,18 @@ export default function MspLinesView({
                 />
                 Show lines gone from MSP
               </label>
+              <label
+                className="flex items-center gap-sm pb-lg text-sm"
+                title={source.card ? 'Cards count MSP lines, so PO-only lines are not shown with a card.' : PO_ONLY_TITLE}
+              >
+                <input
+                  type="checkbox"
+                  checked={source.includePoOnly}
+                  disabled={source.card !== null}
+                  onChange={e => setSource(s => ({ ...s, includePoOnly: e.target.checked }))}
+                />
+                Show PO-only lines
+              </label>
             </GridToolbar>
           </CardBody>
         </Card>
@@ -233,6 +275,16 @@ export default function MspLinesView({
             movexUnavailable={list ? !list.liveAvailable : false}
             disabled={loading || bulkRunning || shown.length === 0}
           />
+          {/* The weekly supplier action report's layout, which buyers' Open PO sheets and formulas are built on. */}
+          <DownloadButton
+            label="Download as Open PO actions"
+            source={{
+              rows: () => poActionRowsOf(shown), toSheet: toPoActionSheet, sheetName: 'Open PO actions',
+              fileName: poActionsFileName, unavailableNote: null,
+            }}
+            movexUnavailable={false}
+            disabled={loading || bulkRunning || !shown.some(r => r.poAction)}
+          />
           <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing || loading || bulkRunning}>
             {refreshing ? 'Refreshing…' : 'Refresh from MOVEX'}
           </Button>
@@ -243,6 +295,13 @@ export default function MspLinesView({
         <Alert kind="warning" title="MOVEX could not be read">
           The lines are shown, but PO status, ETA and OK/NG are unknown, and the NG and Awaiting confirmation cards cannot
           be counted. Try Refresh in a moment.
+        </Alert>
+      )}
+
+      {list && list.poOnlyIncluded === false && (
+        <Alert kind="warning" title="PO-only lines are missing">
+          The open PO lines could not be read from MOVEX, so the PO lines on no MSP line are not shown. Try Refresh in a
+          moment.
         </Alert>
       )}
 
@@ -271,7 +330,7 @@ export default function MspLinesView({
           role={role}
           selected={ticked}
           division={source.division}
-          categories={categoriesFor(categories, 'msp')}
+          categories={categoriesFor(categories, sharedCategoryViews(ticked))}
           busy={loading}
           onLineEntry={showSaved}
           onRunningChange={bulkRunningChanged}
@@ -296,7 +355,7 @@ export default function MspLinesView({
               disabled: loading || bulkRunning,
               onToggleLine: lineKey => setSelection(s => toggleLine(s, lineKey)),
               onTogglePage: pageRows => setSelection(s => togglePage(pageRows, s)),
-              rowLabel: r => `MO ${r.moOrder}, ${r.item}`,
+              rowLabel,
             } : undefined}
           />
         </fieldset>

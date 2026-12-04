@@ -21,6 +21,15 @@ export function poActionVariant(action: PoActionCode): BadgeVariant {
   return PO_ACTION[action] ?? 'neutral';
 }
 
+// The supplier report's actions in its order, then POs not yet sent, which the report does not list.
+const ACTION_ORDER: readonly PoActionCode[] =
+  ['CANCEL', 'CONFIRM', 'DEFER', 'BRING_FORWARD', 'NO_ACTION', 'NOTE_NO_ACTION', 'NOT_SENT'];
+
+/** Where an action sorts, so sorting by it groups the lines as the supplier report does. No action sorts as empty. */
+export function poActionOrder(action: PoActionCode | null | undefined): number | null {
+  return action ? ACTION_ORDER.indexOf(action) : null;
+}
+
 /** Shown for an empty value. */
 export const DASH = '—';
 const UNKNOWN = '?';

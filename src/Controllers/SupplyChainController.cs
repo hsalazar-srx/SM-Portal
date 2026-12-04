@@ -55,10 +55,11 @@ public class SupplyChainController(
     private static readonly IReadOnlyDictionary<string, string[]> ForwardedQuery = new Dictionary<string, string[]>
     {
         // "all": the whole list as one page, which the Workbench filters and sorts in the browser like a spreadsheet.
+        // "includePoOnly": open PO lines on no MSP line, since the Open PO actions tab was folded into MSP lines.
         ["rows"] =
         [
             "division", "buyer", "type", "category", "search", "okNg", "card", "sort", "descending", "includeGone",
-            "refresh", "page", "pageSize", "all",
+            "refresh", "page", "pageSize", "all", "includePoOnly",
         ],
         ["summary"] = ["division", "refresh"],
         ["trend"] = ["division", "weeks"],

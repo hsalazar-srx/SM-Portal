@@ -10,6 +10,7 @@ import {
   lineCount,
   mspFileText,
   okNgDisplay,
+  poActionOrder,
   poActionVariant,
   poStatusText,
   updatedText,
@@ -28,6 +29,17 @@ describe('poActionVariant', () => {
 
   it('shows a PO not yet sent as information: there is nothing for the supplier to act on yet', () => {
     expect(poActionVariant('NOT_SENT')).toBe('info');
+  });
+});
+
+describe('poActionOrder', () => {
+  it('sorts the actions in the supplier report\'s order, then POs not yet sent, and no action as empty', () => {
+    const codes = ['NOT_SENT', 'DEFER', 'CANCEL', 'NO_ACTION', 'CONFIRM'] as const;
+
+    expect([...codes].sort((a, b) => poActionOrder(a)! - poActionOrder(b)!))
+      .toEqual(['CANCEL', 'CONFIRM', 'DEFER', 'NO_ACTION', 'NOT_SENT']);
+    expect(poActionOrder(null)).toBeNull();
+    expect(poActionOrder(undefined)).toBeNull();
   });
 });
 

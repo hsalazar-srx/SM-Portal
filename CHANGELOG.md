@@ -10,7 +10,7 @@ older build cannot undo) when they apply.
 ## Unreleased
 
 Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/workbench-live-corrections`,
-`feat/workbench-feedback`).
+`feat/workbench-feedback`, `feat/workbench-two-tabs`).
 
 - **MSP lines name the morning file their daily columns come from.** "Buy status" is renamed **Last MSP Status**.
 - **Live corrections to the morning file:**
@@ -25,7 +25,12 @@ Supply Chain Workbench, wave 1 (branches `feat/workbench-msp-freshness`, `feat/w
   - the footer shows the release and commit;
   - `GET /version` reports the portal's and Reporting-Service's builds, and feedback records all three;
   - an open tab offers a reload when a newer build is deployed.
-- **Requires:** Reporting-Service with the feedback endpoints and the health `version` field.
+- **Two tabs, PPW planned buys and MSP lines.** The Open PO actions tab is gone:
+  - MSP lines carry the PO action, with a New required (MRP) column; the PO action filter is the old Action list;
+  - open PO lines on no MSP line show as **PO only** rows (**Show PO-only lines**, on by default);
+  - the supplier report's layout downloads from MSP lines (**Download as Open PO actions**);
+  - an MSP line with a PO action also offers the Open PO categories.
+- **Requires:** Reporting-Service with the feedback endpoints, the health `version` field and `includePoOnly` on rows.
 
 ## 0.2.0
 

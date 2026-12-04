@@ -171,10 +171,11 @@ public class SupplyChainControllerTests
         var handler = Upstream();
 
         await Controller(handler, Manager(),
-            query: "?division=D&okNg=ng&card=noPo&sort=item&page=2&pageSize=50&refresh=true&all=true&bogus=1&_=123").Rows();
+            query: "?division=D&okNg=ng&card=noPo&sort=item&page=2&pageSize=50&refresh=true&all=true&includePoOnly=true&bogus=1&_=123").Rows();
 
         var query = handler.LastRequest!.RequestUri!.Query;
-        foreach (var kept in new[] { "division=D", "okNg=ng", "card=noPo", "sort=item", "page=2", "pageSize=50", "refresh=true", "all=true" })
+        foreach (var kept in new[] { "division=D", "okNg=ng", "card=noPo", "sort=item", "page=2", "pageSize=50", "refresh=true", "all=true",
+                     "includePoOnly=true" })
             Assert.Contains(kept, query);
         Assert.DoesNotContain("bogus", query);
         Assert.DoesNotContain("_=", query);

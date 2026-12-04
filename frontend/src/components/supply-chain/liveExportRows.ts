@@ -1,6 +1,6 @@
 // src/components/supply-chain/liveExportRows.ts
 // Uses skill: architecture/ui-ux-best-practices
-import type { LineEntry, PlannedBuyRow, PoActionRow } from '@/services/supplyChainService';
+import type { LineEntry, PlannedBuyRow, PoActionRow, WorkbenchRow } from '@/services/supplyChainService';
 import type { ExportRow } from './exportRows';
 import { shortUser, utcText } from './rowFormat';
 
@@ -91,6 +91,31 @@ export function toPoActionSheet(rows: readonly PoActionRow[]): ExportRow[] {
     'Other MRP entries': r.otherMrpEntries,
     ...entryColumns(r.entry),
   }));
+}
+
+/**
+ * The supplier report's rows from the MSP lines tab, since the Open PO actions tab was folded into it (2026-12-04): the
+ * rows with a PO action, in the order shown, one per PO line (MSP can put one PO line on several MOs; the first row
+ * shown gives the note). Fields an older server does not send fall back to the row's own, or are left empty.
+ */
+export function poActionRowsOf(rows: readonly WorkbenchRow[]): PoActionRow[] {
+  const seen = new Set<string>();
+  const result: PoActionRow[] = [];
+  for (const r of rows) {
+    const a = r.poAction;
+    if (!a || !r.poLine || seen.has(r.poLine)) continue;
+    seen.add(r.poLine);
+    result.push({
+      lineKey: r.lineKey, poLine: r.poLine, warehouse: a.warehouse ?? '', facility: '', item: r.item,
+      itemDescription: r.description, orderQty: a.orderQty ?? null, receivedQty: a.receivedQty ?? null,
+      status: a.status ?? null, orderSent: a.orderSent ?? null, requestedDate: a.requestedDate ?? null,
+      confirmedDate: a.confirmedDate ?? null, newRequiredDate: a.newRequiredDate, devConfirmDate: a.devConfirmDate ?? null,
+      buyer: a.buyer ?? r.buyer, supplier: a.supplier ?? r.supplier, supplierName: a.supplierName ?? null,
+      workingDays: a.workingDays ?? null, action: a.action, actionName: a.actionName, reportAm: a.reportAm,
+      mrpActionMessage: a.mrpActionMessage ?? null, otherMrpEntries: a.otherMrpEntries, entry: r.entry,
+    });
+  }
+  return result;
 }
 
 const stamp = (now: Date) => {

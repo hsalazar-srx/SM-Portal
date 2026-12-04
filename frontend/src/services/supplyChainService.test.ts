@@ -219,23 +219,6 @@ describe('supplyChainService.getPlannedBuys', () => {
   });
 });
 
-describe('supplyChainService.getPoActions', () => {
-  it('asks for the open PO lines of a division with the action codes, and returns the action types for the filter', async () => {
-    const fetchMock = stubFetch(() => Promise.resolve(json(200, {
-      rows: [], total: 0, page: 1, pageSize: 50, liveAvailable: true, correlationId: 'c',
-      actionTypes: [{ code: 'DEFER', name: 'Goods to be Deferred', hint: null }],
-    })));
-
-    const page = await supplyChainService.getPoActions({ division: 'D', actions: 'DEFER,CONFIRM' });
-
-    const [url] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const parsed = new URL(url);
-    expect(parsed.pathname).toMatch(/\/supply-chain\/po-actions$/);
-    expect(parsed.searchParams.get('actions')).toBe('DEFER,CONFIRM');
-    expect(page.actionTypes[0].name).toBe('Goods to be Deferred');
-  });
-});
-
 describe('supplyChainService.getCategories', () => {
   it('returns the Category menu', async () => {
     const fetchMock = stubFetch(() => Promise.resolve(json(200, [{ name: 'Received', example: null }, { name: 'Expediting', example: 'DHL' }])));
