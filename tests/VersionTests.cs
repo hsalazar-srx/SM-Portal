@@ -40,6 +40,26 @@ public class VersionTests
         Assert.NotEqual("unknown", BuildVersion.Current);
     }
 
+    /// <summary>
+    /// The release number is set twice, Directory.Build.props for the backend and frontend/package.json for the page,
+    /// because each tool reads its own file. They must say the same, or the footer and /version disagree about which
+    /// release this is (docs/runbooks/RELEASE_VERSIONING.md).
+    /// </summary>
+    [Fact]
+    public void TheBackendAndTheFrontend_CarryTheSameReleaseNumber()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "frontend", "package.json")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        using var package = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "frontend", "package.json")));
+        var frontend = package.RootElement.GetProperty("version").GetString();
+        var backend = BuildVersion.Current.Split('+')[0];
+
+        Assert.Equal(frontend, backend);
+    }
+
     private static ReportApiClient Client(FakeHandler handler) =>
         new(new HttpClient(handler) { BaseAddress = new Uri("http://reporting.test/") }, NullLogger<ReportApiClient>.Instance);
 

@@ -69,8 +69,10 @@
   avoids it.
 - **`version.json` must be deployed with the rest of `dist/`.** It is, because `npm run build` writes it there. If it
   is missing, the check finds nothing and stays quiet.
-- **The semver in `package.json` and the backend's default `1.0.0` are not bumped automatically.** The commit is the
-  identity; bump the semver when a release should have a name people use.
+- **The release number is set by hand, once per release, before the build.** It goes in `Directory.Build.props` and
+  `frontend/package.json`, which a test keeps equal; SM-Portal starts at 0.2.0 and Reporting-Service at 1.0.0. Each
+  deployed commit is tagged `v<number>` after UAT checks pass, and `CHANGELOG.md` records each release. Procedure:
+  `docs/runbooks/RELEASE_VERSIONING.md`.
 
 ## References
 

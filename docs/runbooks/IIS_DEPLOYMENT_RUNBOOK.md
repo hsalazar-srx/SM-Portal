@@ -49,6 +49,7 @@ Reporting-Service's steps are in its `docs/runbooks/uat-deployment.md`, Section 
 3. [Pre-Deployment Checklist](#pre-deployment-checklist)
 4. [Environment Setup](#environment-setup)
 5. [Build Preparation](#build-preparation)
+   - 0. Set the Release Number First ([RELEASE_VERSIONING.md](RELEASE_VERSIONING.md))
    - 1. Clone/Update Repository
    - 2. Configure Appsettings
    - 3. Configure Connection String
@@ -561,6 +562,18 @@ Restart-WebAppPool -Name "SMPortalPool"
 ---
 
 ## Build Preparation
+
+### 0. Set the Release Number First
+
+The release number and commit are stamped into the build, and shown in the footer and at `/api/version`. So before
+building:
+- set the number in `Directory.Build.props` **and** `frontend/package.json` (they must match; a test checks);
+- update `CHANGELOG.md`;
+- commit;
+- build from a clean tree.
+
+A build with uncommitted frontend changes shows "local changes" in the footer; don't deploy it. Full procedure:
+[RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), steps 1–6.
 
 ### 1. Clone or Update Repository
 
@@ -1891,6 +1904,19 @@ Signed in as someone in `pur-manager` or `pur-admin`, open **Supply Chain → Wo
 
 If PPW or Open PO fails while MSP lines load, Reporting-Service is older than the portal; see its
 `docs/runbooks/TROUBLESHOOTING.md`, "PPW Planned Buys or Open PO Actions Fail While MSP Lines Load".
+
+### 1c. Versions, Then Tag
+
+Signed in, check three things:
+- **The footer** shows `v<number> (<commit>)`, with no "local changes".
+- **`/api/version`** shows `portal` as `<number>+<commit>`, and `reporting` as the Reporting-Service release this
+  one requires (see `CHANGELOG.md`). Neither should be `null`.
+- **The page and the portal** show the same number.
+
+When all of that and the checks above pass, tag the deployed commit and push the tag:
+`git tag -a v<number> -m "UAT <date>: …"`, then `git push origin v<number>`.
+
+See [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), steps 7–8.
 
 ### 2. Authentication Test (Windows AD)
 
